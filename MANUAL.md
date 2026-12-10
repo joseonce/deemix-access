@@ -1,6 +1,6 @@
 # DeemixAccess — Manual de Usuario
 
-**Versión 1.0.0**
+**Versión 1.0.1**
 
 ## 1. Introducción
 DeemixAccess es un cliente accesible para descargar y explorar música desde Deezer usando el motor **deemix**, con controles nativos del sistema para lectores de pantalla (**NVDA**, **JAWS**, **Narrador** en Windows y **VoiceOver** en macOS).

@@ -1,6 +1,6 @@
 # DeemixAccess — Atajos de Teclado
 
-**Versión 1.0.0**
+**Versión 1.0.1**
 
 | Tecla | Acción | Dónde |
 |---|---|---|
