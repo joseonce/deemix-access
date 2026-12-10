@@ -1,0 +1,203 @@
+DEEMIXACCESS — GUÍA PASO A PASO PARA COMPILAR EL .APP EN MACOS
+(Válida para Mac Intel de principios de 2014 y Mac con Apple Silicon)
+====================================================================
+
+1. QUÉ COPIAR AL MAC DESDE WINDOWS
+----------------------------------
+Copia la carpeta del proyecto al Mac (por USB, red o nube).
+No hace falta copiar (y conviene excluir si existen) las carpetas temporales
+o propias de Windows:
+- .venv/ o venv/
+- build/ y dist/
+- __pycache__/
+- data/config/ y data/logs/ (la cookie ARL cifrada con DPAPI de Windows no
+  sirve en macOS; en Mac la app guarda su propia configuración aparte).
+
+Asegúrate de llevar al menos:
+- main.py
+- build_exe.py
+- requirements.txt
+- MANUAL.md, TECLAS.md, README.md
+- app/
+- data/docs/
+- tests/
+
+
+2. PREPARAR EL ENTORNO EN EL MAC
+--------------------------------
+2.1. Herramientas de línea de comandos de Apple (solo la primera vez):
+Abre la aplicación "Terminal" y ejecuta:
+
+    xcode-select --install
+
+Acepta la ventana de instalación si aparece y espera a que termine.
+(Si ya estaban instaladas, Terminal indicará que ya existen.)
+
+2.2. Instalar Python 3.11 (recomendado para Mac 2014 y Silicon):
+Descarga e instala el instalador oficial de Python 3.11 (macOS 64-bit
+universal2 installer) desde:
+
+    https://www.python.org/downloads/macos/
+
+Por qué 3.11: suele incluir paquetes binarios precompilados (wheels) de
+wxPython tanto para macOS Catalina/Big Sur (Intel 2014) como para macOS
+recientes (Apple Silicon), evitando tener que compilar wxWidgets desde cero.
+
+Comprueba en Terminal que Python 3.11 responde:
+
+    python3.11 --version
+
+
+3. CREAR EL ENTORNO VIRTUAL E INSTALAR DEPENDENCIAS
+---------------------------------------------------
+En Terminal, entra en la carpeta del proyecto (ejemplo si la dejaste en el
+Escritorio dentro de "deemix"):
+
+    cd ~/Desktop/deemix
+
+Crea el entorno virtual aislado y actívalo:
+
+    python3.11 -m venv .venv
+    source .venv/bin/activate
+
+Actualiza pip e instala las dependencias de requirements.txt (en macOS
+también instalará pyobjc-framework-Cocoa automáticamente):
+
+    python -m pip install --upgrade pip
+    pip install -r requirements.txt
+
+(Opcional: si wxPython tardara o fallara por wheel antiguo, asegúrate de usar
+Python 3.11 oficial universal2 y pip actualizado.)
+
+
+4. PROBAR ANTES DE COMPILAR
+---------------------------
+Con el entorno (.venv) activado, pasa las pruebas automáticas:
+
+    python tests/test_deemix_access.py
+
+Debe terminar con "OK" (10 pruebas).
+
+Después, prueba a arrancar la aplicación directamente en código fuente:
+
+    python main.py
+
+Comprueba que se abre la ventana, VoiceOver lee los controles, puedes iniciar
+sesión con tu cookie ARL y reproducir una vista previa. Luego ciérrala.
+
+
+5. COMPILAR EL PAQUETE .APP
+---------------------------
+El proyecto incluye build_exe.py preparado para macOS (genera
+dist/DeemixAccess.app con identificador com.deemixaccess.app y copia los
+manuales dentro de Contents/Resources).
+
+Tienes tres opciones según dónde compiles y a quién se lo vayas a entregar:
+
+OPCIÓN A — Compilar para Mac Intel 2014 (y compatible con Silicon vía Rosetta 2):
+Ejecuta en el Mac de principios de 2014:
+
+    python build_exe.py
+
+Resultado: dist/DeemixAccess.app (arquitectura x86_64).
+Funciona de forma nativa en el Mac 2014 y también en Macs Apple Silicon si
+tienen Rosetta 2 instalado.
+
+OPCIÓN B — Compilar nativo para Apple Silicon (M1/M2/M3/M4):
+Ejecuta los mismos pasos en el Mac Apple Silicon:
+
+    python build_exe.py
+
+Resultado: dist/DeemixAccess.app (arquitectura arm64 nativa).
+
+OPCIÓN C — Intentar un único .app Universal (Intel + Apple Silicon a la vez):
+Si instalaste Python universal2 de python.org y todas las librerías del
+entorno virtual son universal2, puedes probar:
+
+    python build_exe.py --universal2
+
+Nota: si PyInstaller muestra un error indicando que alguna librería concreta
+(por ejemplo pycryptodomex o wxPython) no tiene ambas arquitecturas en ese
+Mac, usa la Opción A en el Intel 2014 y la Opción B en el Silicon.
+
+
+6. FIRMA LOCAL Y VERIFICACIÓN DEL .APP
+--------------------------------------
+Al terminar PyInstaller verás:
+"Compilación completada en: .../dist/DeemixAccess.app"
+
+Para evitar problemas de permisos en macOS modernos, aplica una firma local
+(ad-hoc) al paquete completo:
+
+    codesign --force --deep --sign - dist/DeemixAccess.app
+
+Prueba el .app resultante:
+
+    open dist/DeemixAccess.app
+
+Comprueba en el .app:
+- F1 y Ctrl+F1 abren la ayuda HTML.
+- Ctrl+L o el menú Cuenta permite configurar la ARL.
+- La barra espaciadora selecciona pistas, Intro descarga y Ctrl+R/Ctrl+P/Ctrl+D
+  controlan la vista previa.
+
+Donde guarda sus datos la app en macOS (automático, fuera del .app):
+- Configuración y cookie ARL:
+  ~/Library/Application Support/DeemixAccess/config
+- Registro (logs):
+  ~/Library/Logs/DeemixAccess
+- Carpeta predeterminada de descargas:
+  ~/Music/DeemixAccess
+
+
+7. CÓMO EMPAQUETAR EL .APP PARA PASARLO A OTROS USUARIOS
+--------------------------------------------------------
+MUY IMPORTANTE: en macOS nunca comprimas un .app con herramientas que no
+respeten permisos POSIX y enlaces simbólicos internos del bundle. Usa "ditto"
+(incluido en macOS) para crear el .zip o "hdiutil" para crear un .dmg:
+
+Opción 1 — ZIP compatible con macOS (recomendado por sencillez):
+
+    ditto -c -k --sequesterRsrc --keepParent dist/DeemixAccess.app dist/DeemixAccess-macOS.zip
+
+Opción 2 — Imagen de disco DMG:
+
+    mkdir -p dist/dmg_tmp
+    cp -R dist/DeemixAccess.app dist/dmg_tmp/
+    ln -s /Applications dist/dmg_tmp/Applications
+    hdiutil create -volname "DeemixAccess" -srcfolder dist/dmg_tmp -ov -format UDZO dist/DeemixAccess-macOS.dmg
+    rm -rf dist/dmg_tmp
+
+El archivo final para compartir con los usuarios será:
+- dist/DeemixAccess-macOS.zip  (o dist/DeemixAccess-macOS.dmg)
+
+
+8. INSTRUCCIONES PARA LOS USUARIOS FINALES (SIN CUENTA APPLE DEVELOPER)
+-----------------------------------------------------------------------
+Como la aplicación no está notarizada con un certificado de pago de Apple
+Developer, la primera vez que otro usuario la abra en su Mac macOS mostrará
+un aviso de "desarrollador no identificado". Para abrirla:
+
+1. Arrastra DeemixAccess.app a la carpeta Aplicaciones.
+2. En el primer arranque, haz Control+clic (o clic derecho) sobre
+   DeemixAccess.app y elige "Abrir" -> "Abrir".
+   (En macOS Sequoia o posterior: tras intentar abrirla, ve a Ajustes del
+   Sistema -> Privacidad y seguridad -> pulsa "Abrir igualmente".)
+3. Si aun así macOS la bloquea por cuarentena de descarga, en Terminal:
+
+    xattr -cr /Applications/DeemixAccess.app
+
+
+9. SOLUCIÓN DE PROBLEMAS RÁPIDA
+-------------------------------
+- Error "command not found: python" o "python3.11":
+  Asegúrate de haber activado el entorno virtual con:
+    source .venv/bin/activate
+- Error al compilar con --universal2 ("not a fat binary"):
+  Alguna librería instalada solo trae una arquitectura. Compila sin
+  --universal2 ("python build_exe.py") en el Mac correspondiente.
+- Al volver a compilar tras cambios en el código:
+  Activa el entorno y vuelve a ejecutar:
+    source .venv/bin/activate
+    python build_exe.py
+    codesign --force --deep --sign - dist/DeemixAccess.app

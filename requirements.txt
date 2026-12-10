@@ -1,0 +1,16 @@
+# DeemixAccess - Dependencias de Python
+
+# --- Interfaz gráfica y accesibilidad ---
+wxPython>=4.2.0
+accessible_output2>=0.17
+pyobjc-framework-Cocoa>=9.0; sys_platform == "darwin"
+
+# --- Motor Deezer / deemix ---
+deemix>=3.6.6
+deezer-py>=1.3.7
+pycryptodomex>=3.18.0
+mutagen>=1.47.0
+requests>=2.31.0
+
+# --- Empaquetado ---
+pyinstaller>=6.0.0

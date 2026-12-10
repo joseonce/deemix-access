@@ -1,0 +1,37 @@
+# Configuración, logs y descargas personales del usuario (¡NO subir ARL ni descargas!)
+data/config/
+data/logs/
+Descargas/
+
+# Paquetes compilados e instaladores
+*.zip
+*.dmg
+*.exe
+build/
+dist/
+*.spec
+*.spec.bak
+
+# Entornos y caché de Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secretos y tokens locales
+.env
+*.env
+github_token.txt
+
+# Archivos temporales y del sistema
+*.mp3
+*.flac
+*.wav
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/

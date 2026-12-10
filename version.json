@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0",
+  "name": "DeemixAccess",
+  "date": "2026-12-10",
+  "url": "https://github.com/joseonce/deemix-access/releases/latest/download/DeemixAccess.zip",
+  "mac_url": "https://github.com/joseonce/deemix-access/releases/latest/download/DeemixAccess-macOS.zip",
+  "changelog": [
+    "v1.0.0: Versión inicial accesible para Windows y macOS con NVDA, JAWS, Narrador y VoiceOver.",
+    "v1.0.0: Buscador, Mis Playlists, Mis Favoritos, cola de descargas, letras sincronizadas (.lrc) y reproductor de vistas previas.",
+    "v1.0.0: Actualizador automático integrado desde GitHub Releases."
+  ]
+}

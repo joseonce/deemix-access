@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeemixAccess — Manual de Usuario</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 17px; line-height: 1.6; max-width: 920px; margin: 0 auto; padding: 1.5em; background: #fff; color: #1a1a1a; }
+  h1, h2 { color: #0f3d7a; }
+  h1 { border-bottom: 2px solid #0f3d7a; padding-bottom: 0.3em; }
+  code { background: #f2f4f8; padding: 0.1em 0.35em; border-radius: 4px; font-family: Consolas, monospace; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+  th, td { border: 1px solid #888; padding: 8px 10px; text-align: left; }
+  th { background: #e8effa; }
+</style>
+</head>
+<body>
+<main>
+<h1>DeemixAccess — Manual de Usuario</h1>
+<p><strong>Versión 1.0.0</strong></p>
+
+<h2>1. Introducción</h2>
+<p><strong>DeemixAccess</strong> es un cliente accesible para Windows y macOS basado en <code>Python</code>, <code>wxPython</code> y <code>deemix</code>, diseñado para un control 100 % por teclado con <strong>NVDA</strong>, <strong>JAWS</strong>, <strong>Narrador de Windows</strong> y <strong>VoiceOver</strong>.</p>
+
+<h2>2. Configurar tu cookie ARL</h2>
+<ol>
+  <li>Pulsa <strong>Ctrl+L</strong> o abre <strong>Cuenta → Iniciar sesión / Configurar cookie ARL...</strong></li>
+  <li>Pega el valor de tu cookie <code>arl</code> obtenida en <code>https://www.deezer.com</code> (<code>F12</code> → Aplicación / Almacenamiento → Cookies → <code>arl</code>).</li>
+  <li>Pulsa <strong>Comprobar ARL ahora</strong> para verificar usuario y calidad máxima, y luego <strong>Guardar e iniciar sesión</strong>.</li>
+</ol>
+
+<h2>3. Buscar, explorar y preescuchar</h2>
+<ul>
+  <li><strong>Alt+1</strong> mueve el foco al árbol de secciones: <em>Buscador</em>, <em>Descargar por enlace</em>, <em>Mis Playlists</em>, <em>Mis Favoritos</em> y <em>Cola de descargas</em>.</li>
+  <li><strong>Alt+2</strong> enfoca el cuadro principal de la sección activa y <strong>Alt+3</strong> salta a la lista de resultados.</li>
+  <li>En cualquier lista: <strong>Flecha Izquierda/Derecha</strong> o <strong>Ctrl+1..9</strong> leen columna a columna, <strong>Espacio</strong> selecciona o deselecciona elementos para descargar, <strong>Intro</strong> descarga la selección (o la canción enfocada) o abre canciones de álbum/playlist y álbumes de artista, y <strong>Aplicaciones / Mayús+F10</strong> abre el menú contextual (descargar, vista previa, letra, etc.).</li>
+</ul>
+
+<h2>4. Preferencias y plantillas (Ctrl+,)</h2>
+<ul>
+  <li><strong>Descargas y Calidad:</strong> carpeta de descargas, calidad (<code>FLAC</code>, <code>MP3 320</code>, <code>MP3 128</code>), reducción automática y sobrescritura.</li>
+  <li><strong>Carpetas y Plantillas:</strong> estructura de subcarpetas y plantillas con variables (<code>%artist%</code>, <code>%title%</code>, <code>%album%</code>, <code>%tracknumber%</code>, <code>%position%</code>).</li>
+  <li><strong>Etiquetas y Letras:</strong> carátula incrustada, <code>cover.jpg</code>, letras sincronizadas <code>.lrc</code>, listas <code>.m3u8</code> y ReplayGain.</li>
+  <li><strong>Accesibilidad y Audio:</strong> anuncios hablados (cada 25%, 50%, solo inicio/fin o silencioso), línea braille, volumen de preescucha y lectura de columnas.</li>
+</ul>
+
+<h2>5. Ayuda contextual (Ctrl+H)</h2>
+<p>Pulsa <strong>Ctrl+H</strong> sobre cualquier botón, casilla, lista o cuadro de texto para escuchar qué hace y qué atajo utiliza.</p>
+</main>
+</body>
+</html>
