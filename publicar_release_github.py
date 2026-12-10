@@ -3,14 +3,21 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 
 REPO_OWNER = "joseonce"
 REPO_NAME = "deemix-access"
+
+
+def _extract_token(text: str) -> str | None:
+    m = re.search(r"(gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)", text or "")
+    return m.group(1) if m else None
 
 
 def get_token():
@@ -18,13 +25,21 @@ def get_token():
     if token:
         return token.strip()
 
-    env_file = os.path.join(os.path.dirname(__file__), ".env")
-    if os.path.exists(env_file):
-        with open(env_file, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line.startswith("GITHUB_TOKEN="):
-                    return line.split("=", 1)[1].strip().strip("'\"")
+    base_dir = Path(__file__).resolve().parent
+    env_file = base_dir / ".env"
+    if env_file.is_file():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line.startswith("GITHUB_TOKEN="):
+                return line.split("=", 1)[1].strip().strip("'\"")
+
+    for folder in (base_dir, base_dir.parent):
+        if folder.is_dir():
+            for p in folder.iterdir():
+                if p.is_file() and p.name.lower().startswith("github_token"):
+                    found = _extract_token(p.read_text(encoding="utf-8"))
+                    if found:
+                        return found
 
     try:
         res = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=5)
