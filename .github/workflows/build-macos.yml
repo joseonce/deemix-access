@@ -1,0 +1,103 @@
+name: Build macOS DMG
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: macOS (${{ matrix.artifact_suffix }} / ${{ matrix.target_arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target_arch: x86_64
+            artifact_suffix: Intel
+          - runner: macos-latest
+            target_arch: arm64
+            artifact_suffix: AppleSilicon
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Check runner and Python architecture
+        run: |
+          uname -a
+          python --version
+          python -c "import platform, sys; print('machine:', platform.machine(), 'executable:', sys.executable)"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip wheel setuptools
+          pip install -r requirements.txt
+
+      - name: Verify wxPython, VoiceOver and deemix imports
+        run: |
+          python -c "import wx, wx.media, deemix, deezer, accessible_output2, appscript, AppKit; print('wx:', wx.version())"
+
+      - name: Run unit tests
+        run: |
+          python tests/test_deemix_access.py
+
+      - name: Build DeemixAccess.app with PyInstaller
+        run: |
+          python build_exe.py --target-arch "${{ matrix.target_arch }}"
+
+      - name: Configure and verify Info.plist and bundle permissions
+        run: |
+          APP_PATH="dist/DeemixAccess.app"
+          PLIST="$APP_PATH/Contents/Info.plist"
+          test -d "$APP_PATH"
+          /usr/libexec/PlistBuddy -c "Set :NSPrincipalClass NSApplication" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :NSPrincipalClass string NSApplication" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :NSHighResolutionCapable true" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$PLIST"
+          chmod +x "$APP_PATH/Contents/MacOS/DeemixAccess"
+          lipo -archs "$APP_PATH/Contents/MacOS/DeemixAccess" || file "$APP_PATH/Contents/MacOS/DeemixAccess"
+          plutil -p "$PLIST"
+          codesign --force --deep --sign - "$APP_PATH"
+
+      - name: Create DMG installer
+        run: |
+          DMG_NAME="DeemixAccess-macOS-${{ matrix.artifact_suffix }}.dmg"
+          rm -rf dmg_stage "dist/$DMG_NAME"
+          mkdir -p dmg_stage
+          cp -R "dist/DeemixAccess.app" dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+          hdiutil create \
+            -volname "DeemixAccess" \
+            -srcfolder dmg_stage \
+            -ov -format UDZO \
+            "dist/$DMG_NAME"
+          rm -rf dmg_stage
+          ls -lh "dist/$DMG_NAME"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeemixAccess-macOS-${{ matrix.artifact_suffix }}
+          path: dist/DeemixAccess-macOS-${{ matrix.artifact_suffix }}.dmg
+          if-no-files-found: error
+
+      - name: Upload DMG to GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DMG_PATH="dist/DeemixAccess-macOS-${{ matrix.artifact_suffix }}.dmg"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "DeemixAccess $GITHUB_REF_NAME" --notes "Instaladores de DeemixAccess $GITHUB_REF_NAME" || true
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$DMG_PATH" --clobber

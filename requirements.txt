@@ -4,6 +4,7 @@
 wxPython>=4.2.0
 accessible_output2>=0.17
 pyobjc-framework-Cocoa>=9.0; sys_platform == "darwin"
+appscript>=1.2.2; sys_platform == "darwin"
 
 # --- Motor Deezer / deemix ---
 deemix>=3.6.6
