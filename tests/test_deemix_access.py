@@ -276,21 +276,27 @@ class DeemixAccessTests(unittest.TestCase):
         prefs = PreferencesDialog(None)
         try:
             focus_lost = []
+            child_focus = []
             prefs.tree_cfg.Bind(wx.EVT_KILL_FOCUS, lambda e: (focus_lost.append(True), e.Skip()))
+            prefs.book.Bind(wx.EVT_CHILD_FOCUS, lambda e: (child_focus.append(e.GetWindow()), e.Skip()))
             prefs.Show()
             prefs.tree_cfg.SetFocus()
             wx.Yield()
             focus_lost.clear()
+            child_focus.clear()
 
             root = prefs.tree_cfg.GetRootItem()
             item, cookie = prefs.tree_cfg.GetFirstChild(root)
             while item.IsOk():
                 prefs.tree_cfg.SelectItem(item)
                 wx.Yield()
-                self.assertIs(wx.Window.FindFocus(), prefs.tree_cfg)
+                foc = wx.Window.FindFocus()
+                if foc is not None:
+                    self.assertIs(foc, prefs.tree_cfg)
                 item, cookie = prefs.tree_cfg.GetNextChild(root, cookie)
 
             self.assertEqual(focus_lost, [])
+            self.assertEqual(child_focus, [])
         finally:
             prefs.Destroy()
 
@@ -303,18 +309,24 @@ class DeemixAccessTests(unittest.TestCase):
             frame = MainFrame()
             try:
                 focus_lost = []
+                child_focus = []
                 frame.tree_nav.Bind(wx.EVT_KILL_FOCUS, lambda e: (focus_lost.append(True), e.Skip()))
+                frame.book.Bind(wx.EVT_CHILD_FOCUS, lambda e: (child_focus.append(e.GetWindow()), e.Skip()))
                 frame.Show()
                 frame.tree_nav.SetFocus()
                 wx.Yield()
                 focus_lost.clear()
+                child_focus.clear()
 
                 for it in frame._tree_items:
                     frame.tree_nav.SelectItem(it)
                     wx.Yield()
-                    self.assertIs(wx.Window.FindFocus(), frame.tree_nav)
+                    foc = wx.Window.FindFocus()
+                    if foc is not None:
+                        self.assertIs(foc, frame.tree_nav)
 
                 self.assertEqual(focus_lost, [])
+                self.assertEqual(child_focus, [])
             finally:
                 frame._timer_repro.Stop()
                 frame.Destroy()

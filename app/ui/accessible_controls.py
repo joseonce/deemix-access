@@ -208,7 +208,12 @@ class AccessibleListCtrl(wx.ListCtrl):
         return ok
 
     def _on_item_focused(self, event):
-        max_cols = max(1, self.GetColumnCount())
+        if not self or self.IsBeingDeleted():
+            return
+        try:
+            max_cols = max(1, self.GetColumnCount())
+        except RuntimeError:
+            return
         if self._col_actual >= max_cols:
             self._col_actual = 0
         event.Skip()
