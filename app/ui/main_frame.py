@@ -17,6 +17,7 @@ from app.core.version import APP_NAME, APP_VERSION
 from app.services.deezer_service import bitrate_desde_clave, deezer_service, etiqueta_bitrate
 from app.services.download_manager import download_manager
 from app.services.preview_player import preview_player
+from app.services.spotify_service import spotify_service
 from app.services import updater
 from app.ui.accessible_controls import (
     AccessibleBook,
@@ -27,7 +28,13 @@ from app.ui.accessible_controls import (
     mostrar_error,
     mostrar_info,
 )
-from app.ui.dialogs import ArtistAlbumsDialog, CollectionTracksDialog, LoginArlDialog, LyricsDialog
+from app.ui.dialogs import (
+    ArtistAlbumsDialog,
+    CollectionTracksDialog,
+    LoginArlDialog,
+    LyricsDialog,
+    agregar_opciones_contextuales_artista_album,
+)
 from app.ui.html_viewer import abrir_ayuda_html
 from app.ui.preferences_dialog import PreferencesDialog
 
@@ -60,6 +67,7 @@ class MainFrame(wx.Frame):
         self._resultados_busqueda = []
         self._mis_playlists = []
         self._mis_favoritos = []
+        self._mis_spotify_favoritos = []
         self._cola_cache = []
 
         self._crear_menu()
@@ -204,7 +212,7 @@ class MainFrame(wx.Frame):
             style=wx.TR_HAS_BUTTONS | wx.TR_HIDE_ROOT | wx.TR_LINES_AT_ROOT | wx.TR_SINGLE | wx.TR_FULL_ROW_HIGHLIGHT,
             size=(210, -1), name=_("Navegación principal")
         )
-        self.tree_nav.SetHelpText(_("Árbol de secciones de DeemixAccess (atajo: Alt+1). Elige Buscador, Descargar por enlace, Mis Playlists, Mis Favoritos o Cola de descargas."))
+        self.tree_nav.SetHelpText(_("Árbol de secciones de DeemixAccess (atajo: Alt+1). Elige Buscador, Descargar por enlace, Mis Playlists, Mis Favoritos, Favoritos de Spotify o Cola de descargas."))
 
         self.book = AccessibleBook(panel, name=_("Área de trabajo"))
 
@@ -213,6 +221,7 @@ class MainFrame(wx.Frame):
             (_("Descargar por enlace"), self._panel_enlaces),
             (_("Mis Playlists"), self._panel_playlists),
             (_("Mis Favoritos"), self._panel_favoritos),
+            (_("Favoritos de Spotify"), self._panel_spotify_favoritos),
             (_("Cola de descargas"), self._panel_cola),
         ]
         raiz = self.tree_nav.AddRoot("root")
@@ -277,7 +286,9 @@ class MainFrame(wx.Frame):
                 self._cargar_playlists()
             elif idx == 3 and not self._mis_favoritos and deezer_service.logged_in:
                 self._cargar_favoritos()
-            elif idx == 4:
+            elif idx == 4 and not self._mis_spotify_favoritos and spotify_service.tiene_sesion():
+                self._cargar_spotify_favoritos()
+            elif idx == 5:
                 self._actualizar_vista_cola()
 
     # ------------------------------------------------------------------ paneles
@@ -350,12 +361,12 @@ class MainFrame(wx.Frame):
         p = wx.Panel(parent)
         s = wx.BoxSizer(wx.VERTICAL)
         s.Add(wx.StaticText(p, label=_(
-            "Pega uno o varios enlaces de Deezer (uno por línea: canciones, álbumes, playlists o artistas):"
+            "Pega uno o varios enlaces de Deezer o Spotify (uno por línea: canciones, álbumes, playlists o artistas):"
         )), 0, wx.ALL, 8)
 
         self.txt_urls = AccessibleTextCtrl(
-            p, style=wx.TE_MULTILINE, name=_("Enlaces de Deezer"),
-            ayuda_texto=_("Pega enlaces de deezer.com o deezer.page.link (por ejemplo de pista, álbum o playlist), uno por línea.")
+            p, style=wx.TE_MULTILINE, name=_("Enlaces de Deezer o Spotify"),
+            ayuda_texto=_("Pega enlaces de deezer.com, deezer.page.link, open.spotify.com o link.tospotify.com, uno por línea.")
         )
         s.Add(self.txt_urls, 1, wx.EXPAND | wx.ALL, 8)
 
@@ -458,6 +469,56 @@ class MainFrame(wx.Frame):
         b_ref.SetHelpText(_("Recarga tus canciones favoritas desde Deezer."))
         b_ref.Bind(wx.EVT_BUTTON, lambda e: self._cargar_favoritos())
         btns.Add(b_ref, 0, wx.ALL, 4)
+        s.Add(btns, 0, wx.ALL, 4)
+
+        p.SetSizer(s)
+        return p
+
+    def _panel_spotify_favoritos(self, parent) -> wx.Panel:
+        p = wx.Panel(parent)
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(wx.StaticText(p, label=_("Tus canciones favoritas de Spotify (Espacio seleccionar, Intro descargar, Aplicaciones menú, F5 actualizar):")), 0, wx.ALL, 6)
+
+        self.lista_spotify_favs = AccessibleListCtrl(
+            p, style=wx.LC_REPORT | wx.BORDER_SUNKEN,
+            name=_("Favoritos de Spotify"),
+            ayuda_texto=_("Canciones guardadas («Me gusta») en tu cuenta de Spotify. Espacio selecciona para descargar, Intro las descarga mediante Deezer y Aplicaciones abre más opciones."),
+            seleccionable=True,
+            col_titulo=0,
+        )
+        self.lista_spotify_favs.InsertColumn(0, _("Título"), width=260)
+        self.lista_spotify_favs.InsertColumn(1, _("Artista"), width=190)
+        self.lista_spotify_favs.InsertColumn(2, _("Álbum"), width=190)
+        self.lista_spotify_favs.InsertColumn(3, _("Duración"), width=90)
+        self.lista_spotify_favs.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda e: self._descargar_spotify_favs_sel())
+        self.lista_spotify_favs.Bind(wx.EVT_CONTEXT_MENU, self._menu_spotify_fav)
+        s.Add(self.lista_spotify_favs, 1, wx.EXPAND | wx.ALL, 6)
+
+        btns = wx.BoxSizer(wx.HORIZONTAL)
+        b_dl = wx.Button(p, label=_("&Descargar seleccionadas"))
+        b_dl.SetHelpText(_("Añade a la cola las canciones favoritas de Spotify marcadas con Espacio (o la enfocada si no hay ninguna marcada)."))
+        b_dl.Bind(wx.EVT_BUTTON, lambda e: self._descargar_spotify_favs_sel())
+        btns.Add(b_dl, 0, wx.ALL, 4)
+
+        b_all = wx.Button(p, label=_("Descargar &todas"))
+        b_all.SetHelpText(_("Añade todas tus canciones favoritas cargadas de Spotify a la cola de descargas."))
+        b_all.Bind(wx.EVT_BUTTON, lambda e: self._descargar_todos_spotify_favs())
+        btns.Add(b_all, 0, wx.ALL, 4)
+
+        b_prev = wx.Button(p, label=_("&Vista previa"))
+        b_prev.SetHelpText(_("Reproduce el adelanto de audio de 30 segundos de la canción de Spotify enfocada."))
+        b_prev.Bind(wx.EVT_BUTTON, lambda e: self._preview_spotify_fav())
+        btns.Add(b_prev, 0, wx.ALL, 4)
+
+        b_ref = wx.Button(p, label=_("Act&ualizar (F5)"))
+        b_ref.SetHelpText(_("Recarga tus canciones favoritas desde Spotify."))
+        b_ref.Bind(wx.EVT_BUTTON, lambda e: self._cargar_spotify_favoritos())
+        btns.Add(b_ref, 0, wx.ALL, 4)
+
+        self.btn_sp_conectar = wx.Button(p, label=_("C&onectar Spotify..."))
+        self.btn_sp_conectar.SetHelpText(_("Autoriza en el navegador el acceso a tus canciones favoritas de Spotify."))
+        self.btn_sp_conectar.Bind(wx.EVT_BUTTON, lambda e: self._conectar_spotify())
+        btns.Add(self.btn_sp_conectar, 0, wx.ALL, 4)
         s.Add(btns, 0, wx.ALL, 4)
 
         p.SetSizer(s)
@@ -669,6 +730,9 @@ class MainFrame(wx.Frame):
         if idx == 3 and self._favorito_activo():
             self._preview_favorito()
             return
+        if idx == 4 and self._spotify_fav_activo():
+            self._preview_spotify_fav()
+            return
         if not preview_player.reproducir():
             speak(_("Selecciona una canción para reproducir su vista previa."), interrupt=True)
 
@@ -705,6 +769,7 @@ class MainFrame(wx.Frame):
             m_lyr = m.Append(wx.ID_ANY, _("Ver letra..."))
             self.Bind(wx.EVT_MENU, lambda e: self._preview_resultado(), m_prev)
             self.Bind(wx.EVT_MENU, lambda e: self._ver_letra_resultado(), m_lyr)
+        agregar_opciones_contextuales_artista_album(m, self, it)
         m_cp = m.Append(wx.ID_ANY, _("Copiar enlace de Deezer"))
         m_web = m.Append(wx.ID_ANY, _("Abrir en Deezer"))
         self.Bind(wx.EVT_MENU, lambda e: self._copiar_texto(it.get("link", ""), _("Enlace copiado.")), m_cp)
@@ -729,7 +794,7 @@ class MainFrame(wx.Frame):
     def _encolar_urls(self):
         enlaces = deezer_service.extraer_enlaces(self.txt_urls.GetValue())
         if not enlaces:
-            mostrar_error(self, _("No se detectó ningún enlace válido de deezer.com o deezer.page.link."))
+            mostrar_error(self, _("No se detectó ningún enlace válido de Deezer o Spotify."))
             return
         bitrate = self._CALIDADES_URL[max(0, self.ch_url_calidad.GetSelection())][0]
         for url in enlaces:
@@ -845,11 +910,12 @@ class MainFrame(wx.Frame):
         m_dl = m.Append(wx.ID_ANY, _("Descargar seleccionada(s)"))
         m_prev = m.Append(wx.ID_ANY, _("Reproducir vista previa"))
         m_lyr = m.Append(wx.ID_ANY, _("Ver letra..."))
-        m_cp = m.Append(wx.ID_ANY, _("Copiar enlace de Deezer"))
-        m_web = m.Append(wx.ID_ANY, _("Abrir en Deezer"))
         self.Bind(wx.EVT_MENU, lambda e: self._descargar_favoritos_sel(), m_dl)
         self.Bind(wx.EVT_MENU, lambda e: self._preview_favorito(), m_prev)
         self.Bind(wx.EVT_MENU, lambda e: self._ver_letra_favorito(), m_lyr)
+        agregar_opciones_contextuales_artista_album(m, self, t)
+        m_cp = m.Append(wx.ID_ANY, _("Copiar enlace de Deezer"))
+        m_web = m.Append(wx.ID_ANY, _("Abrir en Deezer"))
         self.Bind(wx.EVT_MENU, lambda e: self._copiar_texto(t.get("link", ""), _("Enlace copiado.")), m_cp)
         self.Bind(wx.EVT_MENU, lambda e: webbrowser.open(t.get("link", "")), m_web)
         self.PopupMenu(m)
@@ -868,6 +934,118 @@ class MainFrame(wx.Frame):
             return
         n = download_manager.encolar_varios(self._mis_favoritos)
         notificar(_("Añadidas {0} canciones favoritas a la cola.").format(n), parent=self)
+
+    # ------------------------------------------------------------------ favoritos de Spotify
+    def _conectar_spotify(self):
+        if not spotify_service.tiene_credenciales():
+            mostrar_info(
+                self,
+                _("Antes de conectar tu cuenta, introduce tu Client ID y Client Secret en Preferencias (Ctrl+,) → Spotify."),
+                _("Credenciales de Spotify requeridas"),
+            )
+            return
+        self.btn_sp_conectar.Disable()
+        speak(_("Abriendo el navegador para autorizar tu cuenta de Spotify..."), interrupt=True)
+
+        def _bg():
+            try:
+                res = spotify_service.conectar_usuario()
+                llamar_en_ui(self._fin_conectar_spotify, res, None)
+            except Exception as e:
+                llamar_en_ui(self._fin_conectar_spotify, None, str(e))
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _fin_conectar_spotify(self, res, err):
+        self.btn_sp_conectar.Enable()
+        if err:
+            mostrar_error(self, _("No se pudo conectar Spotify: {0}").format(err))
+            return
+        speak(_("Spotify conectado como {0}. Cargando favoritos...").format(res.get("name", "")), interrupt=True)
+        self._cargar_spotify_favoritos()
+
+    def _cargar_spotify_favoritos(self):
+        if not spotify_service.tiene_credenciales():
+            speak(_("Configura tu Client ID y Client Secret en Preferencias (Ctrl+,) → Spotify."), interrupt=True)
+            return
+        if not spotify_service.tiene_sesion():
+            speak(_("Pulsa Conectar Spotify para autorizar la lectura de tus favoritos."), interrupt=True)
+            return
+        speak(_("Cargando favoritos de Spotify..."), interrupt=True)
+
+        def _bg():
+            try:
+                res = spotify_service.obtener_mis_favoritos()
+                llamar_en_ui(self._pintar_spotify_favoritos, res, None)
+            except Exception as e:
+                llamar_en_ui(self._pintar_spotify_favoritos, [], str(e))
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _pintar_spotify_favoritos(self, res, err):
+        if err:
+            mostrar_error(self, err)
+            return
+        self._mis_spotify_favoritos = res
+        self.lista_spotify_favs.DeleteAllItems()
+        for i, t in enumerate(res):
+            self.lista_spotify_favs.InsertItem(i, t.get("title", ""))
+            self.lista_spotify_favs.SetItem(i, 1, t.get("artist", ""))
+            self.lista_spotify_favs.SetItem(i, 2, t.get("album", ""))
+            self.lista_spotify_favs.SetItem(i, 3, t.get("extra", ""))
+        if res:
+            self.lista_spotify_favs.Select(0)
+            self.lista_spotify_favs.Focus(0)
+        speak(_("{0} favoritos de Spotify cargados.").format(len(res)), interrupt=False)
+
+    def _spotify_fav_activo(self):
+        idx = self.lista_spotify_favs.obtener_indice_activo()
+        if 0 <= idx < len(self._mis_spotify_favoritos):
+            return self._mis_spotify_favoritos[idx]
+        return None
+
+    def _preview_spotify_fav(self):
+        t = self._spotify_fav_activo()
+        if not t:
+            return
+        preview_player.cargar_preview_url(
+            t.get("preview", ""),
+            t.get("title", ""),
+            t.get("artist", ""),
+            track_id=f"sp:{t.get('id', '')}",
+            resolver_url_cb=lambda item=t: spotify_service.obtener_url_preview(item),
+        )
+
+    def _menu_spotify_fav(self, event):
+        t = self._spotify_fav_activo()
+        if not t:
+            return
+        m = wx.Menu()
+        m_dl = m.Append(wx.ID_ANY, _("Descargar seleccionada(s)"))
+        m_prev = m.Append(wx.ID_ANY, _("Reproducir vista previa"))
+        self.Bind(wx.EVT_MENU, lambda e: self._descargar_spotify_favs_sel(), m_dl)
+        self.Bind(wx.EVT_MENU, lambda e: self._preview_spotify_fav(), m_prev)
+        agregar_opciones_contextuales_artista_album(m, self, t)
+        m_cp = m.Append(wx.ID_ANY, _("Copiar enlace de Spotify"))
+        m_web = m.Append(wx.ID_ANY, _("Abrir en Spotify"))
+        self.Bind(wx.EVT_MENU, lambda e: self._copiar_texto(t.get("link", ""), _("Enlace copiado.")), m_cp)
+        self.Bind(wx.EVT_MENU, lambda e: webbrowser.open(t.get("link", "")), m_web)
+        self.PopupMenu(m)
+        m.Destroy()
+
+    def _descargar_spotify_favs_sel(self):
+        idxs = [i for i in self.lista_spotify_favs.obtener_indices_accion() if 0 <= i < len(self._mis_spotify_favoritos)]
+        items = [self._mis_spotify_favoritos[i] for i in idxs]
+        if items:
+            n = download_manager.encolar_varios(items)
+            notificar(_("Añadidas {0} canciones de Spotify a la cola.").format(n), parent=self)
+
+    def _descargar_todos_spotify_favs(self):
+        if not self._mis_spotify_favoritos:
+            speak(_("No hay favoritos de Spotify cargados."), interrupt=True)
+            return
+        n = download_manager.encolar_varios(self._mis_spotify_favoritos)
+        notificar(_("Añadidas {0} canciones de Spotify a la cola.").format(n), parent=self)
 
     # ------------------------------------------------------------------ cola de descargas
     def _actualizar_vista_cola(self):
@@ -995,6 +1173,8 @@ class MainFrame(wx.Frame):
             self.lista_playlists.SetFocus()
         elif idx == 3:
             self.lista_favoritos.SetFocus()
+        elif idx == 4:
+            self.lista_spotify_favs.SetFocus()
         else:
             self.lista_cola.SetFocus()
 
@@ -1014,6 +1194,8 @@ class MainFrame(wx.Frame):
         elif idx == 3:
             self._cargar_favoritos()
         elif idx == 4:
+            self._cargar_spotify_favoritos()
+        elif idx == 5:
             self._actualizar_vista_cola()
             self._leer_estado_completo()
         else:
@@ -1054,7 +1236,9 @@ class MainFrame(wx.Frame):
             self,
             f"{APP_NAME} v{APP_VERSION}\n\n"
             + _("Cliente accesible de Deezer basado en Python, wxPython y deemix.\n"
-                "Diseñado para control completo por teclado con NVDA, JAWS, Narrador y VoiceOver."),
+                "Diseñado para control completo por teclado con NVDA, JAWS, Narrador y VoiceOver.\n\n"
+                "Desarrollado por: José Manuel Fernández Cortés\n"
+                "(C) 2026 José Manuel Fernández Cortés"),
             _("Acerca de DeemixAccess"),
         )
 

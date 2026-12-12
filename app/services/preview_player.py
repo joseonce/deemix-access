@@ -111,13 +111,20 @@ class PreviewPlayer:
             formato_duracion(pos), formato_duracion(dur)
         )
 
-    def cargar_preview_url(self, url: str, title: str, artist: str = "", track_id: str = ""):
+    def cargar_preview_url(
+        self,
+        url: str,
+        title: str,
+        artist: str = "",
+        track_id: str = "",
+        resolver_url_cb: Optional[Callable[[], str]] = None,
+    ):
         if self.esta_pausado() and track_id and track_id == self._current_track_id and self._temp_file and self._temp_file.is_file():
             self._ctrl.Play()
             speak(_("Reanudado"), interrupt=True)
             self._notificar()
             return
-        if not url and not track_id:
+        if not url and not track_id and resolver_url_cb is None:
             speak(_("Esta pista no dispone de vista previa de audio."), interrupt=True)
             return
         with self._lock:
@@ -133,7 +140,9 @@ class PreviewPlayer:
         def _bg():
             try:
                 target_url = (url or "").strip()
-                if not target_url and track_id:
+                if not target_url and resolver_url_cb is not None:
+                    target_url = (resolver_url_cb() or "").strip()
+                elif not target_url and track_id:
                     target_url = deezer_service.obtener_url_preview({"type": "track", "id": track_id})
                 if not target_url:
                     with self._lock:

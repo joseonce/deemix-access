@@ -34,9 +34,17 @@ class DeemixAccessTests(unittest.TestCase):
         self.assertIn("FLAC", etiqueta_bitrate(TrackFormats.FLAC))
 
         urls = DeezerService.extraer_enlaces(
-            "https://www.deezer.com/es/album/302127\nhttps://deezer.page.link/abc123 invalid"
+            "https://www.deezer.com/es/album/302127\nhttps://deezer.page.link/abc123\n"
+            "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=123\n"
+            "https://link.tospotify.com/xyz spotify:track:111 invalid"
         )
-        self.assertEqual(urls, ["https://www.deezer.com/es/album/302127", "https://deezer.page.link/abc123"])
+        self.assertEqual(urls, [
+            "https://www.deezer.com/es/album/302127",
+            "https://deezer.page.link/abc123",
+            "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=123",
+            "https://link.tospotify.com/xyz",
+            "spotify:track:111",
+        ])
 
     def test_download_manager_queue_lifecycle(self):
         from app.services.download_manager import DownloadManager
@@ -77,6 +85,8 @@ class DeemixAccessTests(unittest.TestCase):
                 frame.ch_url_calidad,
                 frame.lista_playlists,
                 frame.lista_favoritos,
+                frame.lista_spotify_favs,
+                frame.btn_sp_conectar,
                 frame.lista_cola,
                 frame.btn_pausa_cola,
                 frame.btn_repro_play,
@@ -96,7 +106,7 @@ class DeemixAccessTests(unittest.TestCase):
             login_dlg.Destroy()
 
             prefs = PreferencesDialog(None)
-            for ctrl in (prefs.tree_cfg, prefs.txt_dir, prefs.ch_calidad, prefs.cb_synced_lyrics, prefs.btn_guardar, prefs.btn_cancelar):
+            for ctrl in (prefs.tree_cfg, prefs.txt_dir, prefs.ch_calidad, prefs.cb_synced_lyrics, prefs.txt_sp_id, prefs.txt_sp_secret, prefs.txt_sp_redirect, prefs.cb_sp_fallback, prefs.btn_sp_probar, prefs.btn_sp_web, prefs.btn_sp_oauth, prefs.btn_sp_logout, prefs.btn_guardar, prefs.btn_cancelar):
                 describir_control_enfocado(ctrl)
             prefs.Destroy()
 
@@ -457,6 +467,147 @@ class DeemixAccessTests(unittest.TestCase):
                 dlg.Destroy()
         for line in spoken:
             self.assertNotIn("Botón para ejecutar", line)
+
+    def test_spotify_config_file_and_plugin_loading(self):
+        import json
+        from app.core.config_manager import config
+        from app.services.download_manager import DownloadManager
+
+        sp_file = config.get_spotify_config_file()
+        self.assertTrue(sp_file.is_file())
+        sp_data = json.loads(sp_file.read_text(encoding="utf-8"))
+        self.assertIn("clientId", sp_data)
+        self.assertIn("clientSecret", sp_data)
+        self.assertIn("fallbackSearch", sp_data)
+
+        orig = config.get_spotify_settings()
+        try:
+            config.update_spotify_settings("test_id", "test_sec", False, "http://127.0.0.1:9999/cb")
+            leido = config.get_spotify_settings()
+            self.assertEqual(leido, {
+                "clientId": "test_id",
+                "clientSecret": "test_sec",
+                "fallbackSearch": False,
+                "redirectUri": "http://127.0.0.1:9999/cb",
+            })
+        finally:
+            config.update_spotify_settings(
+                orig["clientId"],
+                orig["clientSecret"],
+                orig["fallbackSearch"],
+                orig.get("redirectUri", "http://127.0.0.1:8888/callback"),
+            )
+
+        plugins = DownloadManager._obtener_plugins()
+        self.assertIn("spotify", plugins)
+
+    def test_spotify_favorites_mapping_preview_and_ui(self):
+        from app.services.spotify_service import SpotifyService
+        from app.ui.main_frame import MainFrame
+
+        raw = {
+            "id": "sp123",
+            "name": "Canción Spotify",
+            "artists": [{"name": "Artista Uno"}],
+            "album": {"name": "Álbum Test"},
+            "duration_ms": 185000,
+            "explicit": False,
+            "external_ids": {"isrc": "ES1234567890"},
+            "external_urls": {"spotify": "https://open.spotify.com/track/sp123"},
+            "preview_url": None,
+        }
+        mapped = SpotifyService._map_track(raw)
+        self.assertEqual(mapped["title"], "Canción Spotify")
+        self.assertEqual(mapped["artist"], "Artista Uno")
+        self.assertEqual(mapped["extra"], "3:05")
+        self.assertEqual(mapped["link"], "https://open.spotify.com/track/sp123")
+
+        with patch("app.services.spotify_service.deezer_service.dz.api.get_track_by_ISRC", return_value={"preview": "https://dz/prev.mp3"}):
+            self.assertEqual(SpotifyService.obtener_url_preview(mapped), "https://dz/prev.mp3")
+
+        with patch("app.ui.main_frame.MainFrame._auto_login_inicial"), \
+             patch("app.services.preview_player.preview_player.bind_parent"), \
+             patch("app.ui.main_frame.speak"), \
+             patch("app.ui.accessible_controls.speak"), \
+             patch("app.ui.main_frame.notificar"):
+            frame = MainFrame()
+            try:
+                frame._pintar_spotify_favoritos([mapped], None)
+                self.assertEqual(frame.lista_spotify_favs.GetItemCount(), 1)
+                frame.tree_nav.SelectItem(frame._tree_items[4])
+                frame.book.ChangeSelection(4)
+
+                with patch("app.ui.main_frame.download_manager.encolar_varios", return_value=1) as mock_dl:
+                    frame._descargar_spotify_favs_sel()
+                    mock_dl.assert_called_once()
+                    self.assertEqual(mock_dl.call_args[0][0][0]["link"], "https://open.spotify.com/track/sp123")
+
+                with patch("app.ui.main_frame.preview_player.cargar_preview_url") as mock_prev:
+                    frame._reproducir_contextual()
+                    mock_prev.assert_called_once()
+                    self.assertEqual(mock_prev.call_args[1]["track_id"], "sp:sp123")
+            finally:
+                frame._timer_repro.Stop()
+                frame.Destroy()
+
+    def test_about_dialog_contains_credits(self):
+        from app.ui.main_frame import MainFrame
+
+        with patch("app.ui.main_frame.MainFrame._auto_login_inicial"), \
+             patch("app.services.preview_player.preview_player.bind_parent"):
+            frame = MainFrame()
+            try:
+                with patch("app.ui.main_frame.mostrar_info") as mock_info:
+                    frame._on_acerca(None)
+                    mock_info.assert_called_once()
+                    msg = mock_info.call_args[0][1]
+                    self.assertIn("José Manuel Fernández Cortés", msg)
+            finally:
+                frame._timer_repro.Stop()
+                frame.Destroy()
+
+    def test_context_menu_artist_and_album_tracks(self):
+        import wx
+        from app.services.deezer_service import DeezerService
+        from app.ui.dialogs import abrir_coleccion_contextual, agregar_opciones_contextuales_artista_album
+
+        mapped = DeezerService._map_track({
+            "id": 999,
+            "title": "Test Track",
+            "duration": 200,
+            "artist": {"id": 27, "name": "Daft Punk"},
+            "album": {"id": 302127, "title": "Discovery"},
+        })
+        self.assertEqual(mapped["artist_id"], "27")
+        self.assertEqual(mapped["album_id"], "302127")
+
+        frame = wx.Frame(None)
+        try:
+            menu = wx.Menu()
+            agregar_opciones_contextuales_artista_album(menu, frame, mapped)
+            labels = [it.GetItemLabelText() for it in menu.GetMenuItems()]
+            self.assertIn("Ver canciones del álbum...", labels)
+            self.assertIn("Ver canciones del artista...", labels)
+            self.assertIn("Ver álbumes del artista...", labels)
+            menu.Destroy()
+
+            with patch("app.ui.dialogs.CollectionTracksDialog") as mock_col:
+                mock_col.return_value.ShowModal.return_value = wx.ID_CLOSE
+                abrir_coleccion_contextual(frame, mapped, "album_tracks")
+                self.assertEqual(mock_col.call_args[0][1]["type"], "album")
+                self.assertEqual(mock_col.call_args[0][1]["id"], "302127")
+
+                abrir_coleccion_contextual(frame, mapped, "artist_tracks")
+                self.assertEqual(mock_col.call_args[0][1]["type"], "artist")
+                self.assertEqual(mock_col.call_args[0][1]["id"], "27")
+
+            with patch("app.ui.dialogs.ArtistAlbumsDialog") as mock_art:
+                mock_art.return_value.ShowModal.return_value = wx.ID_CLOSE
+                abrir_coleccion_contextual(frame, mapped, "artist_albums")
+                self.assertEqual(mock_art.call_args[0][1]["type"], "artist")
+                self.assertEqual(mock_art.call_args[0][1]["id"], "27")
+        finally:
+            frame.Destroy()
 
 
 if __name__ == "__main__":

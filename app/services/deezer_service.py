@@ -172,6 +172,8 @@ class DeezerService:
             d = self._map_album(it)
             if not d["artist"] and artist_name:
                 d["artist"] = artist_name
+            if not d.get("artist_id") and artist_id:
+                d["artist_id"] = str(artist_id)
             out.append(d)
         return out
 
@@ -230,21 +232,124 @@ class DeezerService:
                 pass
         return ""
 
+    def resolver_coleccion_item(self, item: Dict[str, Any], objetivo: str) -> Optional[Dict[str, Any]]:
+        """Resuelve el álbum o artista de un ítem (pista de Deezer/Spotify o álbum) para listar su contenido."""
+        if not item:
+            return None
+        tipo = item.get("type", "")
+        es_spotify = item.get("source") == "spotify"
+
+        if objetivo == "album":
+            if tipo == "album" and item.get("id") and not es_spotify:
+                return item
+            alb_id = str(item.get("album_id") or "").strip()
+            if alb_id:
+                return {
+                    "type": "album",
+                    "id": alb_id,
+                    "title": item.get("album", "") or item.get("title", ""),
+                    "artist": item.get("artist", ""),
+                    "link": f"https://www.deezer.com/album/{alb_id}",
+                }
+            dz_track = self._buscar_pista_deezer_equivalente(item)
+            if dz_track:
+                alb = dz_track.get("album") or {}
+                if alb.get("id"):
+                    return self._map_album({**alb, "artist": dz_track.get("artist") or {}})
+            if es_spotify:
+                q = f"{(item.get('artist') or '').split(',')[0].strip()} {item.get('album') or ''}".strip()
+                if q:
+                    res = self.dz.api.search_album(q, limit=1) or {}
+                    data = res.get("data") or []
+                    if data:
+                        return self._map_album(data[0])
+            return None
+
+        if objetivo == "artist":
+            if tipo == "artist" and item.get("id") and not es_spotify:
+                return item
+            art_id = str(item.get("artist_id") or "").strip()
+            if art_id:
+                return {
+                    "type": "artist",
+                    "id": art_id,
+                    "title": item.get("artist", ""),
+                    "artist": _("Artista"),
+                    "link": f"https://www.deezer.com/artist/{art_id}",
+                }
+            if not es_spotify and item.get("id"):
+                try:
+                    raw = self.dz.api.get_album(item["id"]) if tipo == "album" else self.dz.api.get_track(item["id"])
+                    art = (raw or {}).get("artist") or {}
+                    if art.get("id"):
+                        return self._map_artist(art)
+                except Exception:
+                    pass
+            dz_track = self._buscar_pista_deezer_equivalente(item)
+            if dz_track and (dz_track.get("artist") or {}).get("id"):
+                return self._map_artist(dz_track["artist"])
+            art_name = (item.get("artist") or "").split(",")[0].strip()
+            if art_name:
+                res = self.dz.api.search_artist(art_name, limit=1) or {}
+                data = res.get("data") or []
+                if data:
+                    return self._map_artist(data[0])
+            return None
+
+        return None
+
+    def _buscar_pista_deezer_equivalente(self, item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if item.get("source") != "spotify" and item.get("type") == "track" and item.get("id"):
+            try:
+                return self.dz.api.get_track(item["id"])
+            except Exception:
+                return None
+        isrc = (item.get("isrc") or "").strip()
+        if isrc:
+            try:
+                t = self.dz.api.get_track_by_ISRC(isrc)
+                if t and t.get("id"):
+                    return t
+            except Exception:
+                pass
+        artist = (item.get("artist") or "").split(",")[0].strip()
+        title = (item.get("title") or "").strip()
+        album = (item.get("album") or "").strip()
+        if artist and title:
+            try:
+                tid = self.dz.api.get_track_id_from_metadata(artist, title, album)
+                if tid and str(tid) != "0":
+                    return self.dz.api.get_track(tid)
+            except Exception:
+                pass
+        return None
+
     @staticmethod
     def extraer_enlaces(texto: str) -> List[str]:
-        """Extrae enlaces válidos de Deezer (uno por línea o separados por espacios)."""
+        """Extrae enlaces válidos de Deezer o Spotify (uno por línea o separados por espacios)."""
         enlaces = []
         for token in re.split(r"[\s,;]+", texto or ""):
             t = token.strip()
-            if t and ("deezer.com" in t or "deezer.page.link" in t):
+            tl = t.lower()
+            if not t:
+                continue
+            if (
+                "deezer.com" in tl
+                or "deezer.page.link" in tl
+                or "open.spotify.com" in tl
+                or "link.tospotify.com" in tl
+                or tl.startswith("spotify:")
+            ):
                 enlaces.append(t)
         return enlaces
 
     @staticmethod
     def _map_track(it: Dict[str, Any]) -> Dict[str, Any]:
         tid = str(it.get("id", ""))
-        artist = (it.get("artist") or {}).get("name") or ""
-        album = (it.get("album") or {}).get("title") or ""
+        art_obj = it.get("artist") or {}
+        alb_obj = it.get("album") or {}
+        artist = art_obj.get("name") or ""
+        album = alb_obj.get("title") or ""
         dur = formato_duracion(it.get("duration"))
         expl = bool(it.get("explicit_lyrics"))
         link = it.get("link") or f"https://www.deezer.com/track/{tid}"
@@ -253,7 +358,9 @@ class DeezerService:
             "id": tid,
             "title": it.get("title") or "",
             "artist": artist,
+            "artist_id": str(art_obj.get("id") or ""),
             "album": album,
+            "album_id": str(alb_obj.get("id") or ""),
             "extra": dur,
             "explicit": _("Sí") if expl else _("No"),
             "preview": it.get("preview") or "",
@@ -263,7 +370,8 @@ class DeezerService:
     @staticmethod
     def _map_album(it: Dict[str, Any]) -> Dict[str, Any]:
         aid = str(it.get("id", ""))
-        artist = (it.get("artist") or {}).get("name") or ""
+        art_obj = it.get("artist") or {}
+        artist = art_obj.get("name") or ""
         nb = it.get("nb_tracks")
         rel = (it.get("release_date") or "").strip()
         if nb is not None:
@@ -279,6 +387,7 @@ class DeezerService:
             "id": aid,
             "title": it.get("title") or "",
             "artist": artist,
+            "artist_id": str(art_obj.get("id") or ""),
             "album": it.get("record_type", "").capitalize() or _("Álbum"),
             "extra": extra,
             "release_date": rel,

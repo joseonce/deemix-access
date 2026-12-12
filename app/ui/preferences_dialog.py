@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
 """Diálogo de Preferencias accesible organizado con árbol de secciones y Simplebook."""
 
+import threading
+import webbrowser
 import wx
 from deezer import TrackFormats
 from deemix.settings import OverwriteOption
 
 from app.core.config_manager import config
-from app.core.speech import speak
-from app.ui.accessible_controls import AccessibleBook, AccessibleSlider, AccessibleTextCtrl, habilitar_escape_cierre
+from app.core.speech import llamar_en_ui, speak
+from app.ui.accessible_controls import AccessibleBook, AccessibleSlider, AccessibleTextCtrl, habilitar_escape_cierre, mostrar_error
 from app.ui.dialogs import LoginArlDialog
 
 
@@ -58,6 +60,7 @@ class PreferencesDialog(wx.Dialog):
             (_("Etiquetas y Letras"), self._panel_etiquetas),
             (_("Accesibilidad y Audio"), self._panel_accesibilidad),
             (_("Cuenta y ARL"), self._panel_cuenta),
+            (_("Spotify"), self._panel_spotify),
         ]
 
         raiz = self.tree_cfg.AddRoot("root")
@@ -349,6 +352,169 @@ class PreferencesDialog(wx.Dialog):
         dlg.ShowModal()
         dlg.Destroy()
 
+    def _panel_spotify(self, parent) -> wx.Panel:
+        p = wx.ScrolledWindow(parent)
+        p.SetScrollRate(0, 10)
+        s = wx.BoxSizer(wx.VERTICAL)
+        sp_cfg = config.get_spotify_settings()
+
+        intro = wx.StaticText(p, label=_(
+            "Para descargar enlaces de Spotify y ver tus favoritos, introduce tus credenciales de "
+            "Spotify for Developers (consulta el Manual con F1 para ver los pasos exactos)."
+        ))
+        intro.Wrap(490)
+        s.Add(intro, 0, wx.ALL, 8)
+
+        s.Add(wx.StaticText(p, label=_("Spotify Client &ID:")), 0, wx.LEFT | wx.TOP, 8)
+        self.txt_sp_id = AccessibleTextCtrl(
+            p,
+            value=sp_cfg.get("clientId", ""),
+            name=_("Spotify Client ID"),
+            ayuda_texto=_("Pega aquí el Client ID de tu aplicación en Spotify for Developers."),
+        )
+        s.Add(self.txt_sp_id, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+
+        s.Add(wx.StaticText(p, label=_("Spotify Client &Secret:")), 0, wx.LEFT | wx.TOP, 4)
+        self.txt_sp_secret = AccessibleTextCtrl(
+            p,
+            value=sp_cfg.get("clientSecret", ""),
+            name=_("Spotify Client Secret"),
+            ayuda_texto=_("Pega aquí el Client Secret de tu aplicación en Spotify for Developers."),
+        )
+        s.Add(self.txt_sp_secret, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+
+        s.Add(wx.StaticText(p, label=_("Redirect &URI (debe coincidir con Spotify for Developers):")), 0, wx.LEFT | wx.TOP, 4)
+        self.txt_sp_redirect = AccessibleTextCtrl(
+            p,
+            value=sp_cfg.get("redirectUri", "http://127.0.0.1:8888/callback"),
+            name=_("Redirect URI de Spotify"),
+            ayuda_texto=_("Dirección de retorno configurada en tu app de Spotify for Developers (por defecto http://127.0.0.1:8888/callback; no uses localhost)."),
+        )
+        s.Add(self.txt_sp_redirect, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+
+        self.cb_sp_fallback = wx.CheckBox(
+            p,
+            label=_("Buscar por artista y título si la pista no coincide por código ISRC"),
+        )
+        self.cb_sp_fallback.SetValue(bool(sp_cfg.get("fallbackSearch", True)))
+        self.cb_sp_fallback.SetHelpText(_("Si una canción de Spotify no aparece en Deezer por su código ISRC, intenta localizarla buscando por artista, título y álbum."))
+        s.Add(self.cb_sp_fallback, 0, wx.ALL, 6)
+
+        fila_btn1 = wx.BoxSizer(wx.HORIZONTAL)
+        self.btn_sp_probar = wx.Button(p, label=_("&Comprobar credenciales"))
+        self.btn_sp_probar.SetHelpText(_("Verifica con la API de Spotify si el Client ID y el Client Secret introducidos son válidos."))
+        self.btn_sp_probar.Bind(wx.EVT_BUTTON, self._on_probar_spotify)
+        fila_btn1.Add(self.btn_sp_probar, 0, wx.RIGHT, 8)
+
+        self.btn_sp_web = wx.Button(p, label=_("Abrir Spotify for &Developers..."))
+        self.btn_sp_web.SetHelpText(_("Abre en el navegador el panel de Spotify for Developers para crear o consultar tu aplicación."))
+        self.btn_sp_web.Bind(wx.EVT_BUTTON, lambda e: webbrowser.open("https://developer.spotify.com/dashboard"))
+        fila_btn1.Add(self.btn_sp_web, 0)
+        s.Add(fila_btn1, 0, wx.ALL, 6)
+
+        fila_btn2 = wx.BoxSizer(wx.HORIZONTAL)
+        self.btn_sp_oauth = wx.Button(p, label=_("C&onectar cuenta de Spotify (favoritos)..."))
+        self.btn_sp_oauth.SetHelpText(_("Abre tu navegador para autorizar a DeemixAccess a leer tus canciones favoritas de Spotify."))
+        self.btn_sp_oauth.Bind(wx.EVT_BUTTON, self._on_conectar_spotify)
+        fila_btn2.Add(self.btn_sp_oauth, 0, wx.RIGHT, 8)
+
+        self.btn_sp_logout = wx.Button(p, label=_("&Desconectar cuenta"))
+        self.btn_sp_logout.SetHelpText(_("Cierra la sesión OAuth guardada de Spotify."))
+        self.btn_sp_logout.Bind(wx.EVT_BUTTON, self._on_desconectar_spotify)
+        fila_btn2.Add(self.btn_sp_logout, 0)
+        s.Add(fila_btn2, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+
+        from app.services.spotify_service import spotify_service
+        tiene_claves = bool(sp_cfg.get("clientId") and sp_cfg.get("clientSecret"))
+        if spotify_service.tiene_sesion():
+            estado_txt = _("Estado actual: credenciales configuradas y cuenta de Spotify conectada.")
+        elif tiene_claves:
+            estado_txt = _("Estado actual: credenciales guardadas (pulsa «Conectar cuenta» si quieres ver tus favoritos).")
+        else:
+            estado_txt = _("Estado actual: sin credenciales configuradas.")
+        self.lbl_sp_estado = wx.StaticText(p, label=estado_txt)
+        s.Add(self.lbl_sp_estado, 0, wx.ALL, 8)
+
+        p.SetSizer(s)
+        return p
+
+    def _on_conectar_spotify(self, event):
+        cid = self.txt_sp_id.GetValue().strip()
+        csec = self.txt_sp_secret.GetValue().strip()
+        ruri = self.txt_sp_redirect.GetValue().strip() or "http://127.0.0.1:8888/callback"
+        if not cid or not csec:
+            mostrar_error(self, _("Introduce primero el Client ID y el Client Secret de Spotify."))
+            return
+        config.update_spotify_settings(cid, csec, self.cb_sp_fallback.GetValue(), ruri)
+        self.btn_sp_oauth.Disable()
+        speak(_("Abriendo el navegador para autorizar tu cuenta de Spotify..."), interrupt=True)
+
+        def _bg():
+            from app.services.spotify_service import spotify_service
+            try:
+                res = spotify_service.conectar_usuario(cid, csec, ruri)
+                llamar_en_ui(self._fin_conectar_spotify, res, None)
+            except Exception as e:
+                llamar_en_ui(self._fin_conectar_spotify, None, str(e))
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _fin_conectar_spotify(self, res, err):
+        self.btn_sp_oauth.Enable()
+        if err:
+            msg = _("No se pudo conectar Spotify: {0}").format(err)
+            self.lbl_sp_estado.SetLabel(msg)
+            mostrar_error(self, msg)
+        else:
+            msg = _("Cuenta de Spotify conectada como {0}.").format(res.get("name", ""))
+            self.lbl_sp_estado.SetLabel(msg)
+            speak(msg, interrupt=True)
+
+    def _on_desconectar_spotify(self, event):
+        from app.services.spotify_service import spotify_service
+        spotify_service.cerrar_sesion()
+        msg = _("Sesión de usuario de Spotify desconectada.")
+        self.lbl_sp_estado.SetLabel(msg)
+        speak(msg, interrupt=True)
+
+    def _on_probar_spotify(self, event):
+        cid = self.txt_sp_id.GetValue().strip()
+        csec = self.txt_sp_secret.GetValue().strip()
+        if not cid or not csec:
+            mostrar_error(self, _("Introduce primero tanto el Client ID como el Client Secret de Spotify."))
+            return
+        self.btn_sp_probar.Disable()
+        speak(_("Comprobando credenciales en Spotify..."), interrupt=True)
+
+        def _bg():
+            try:
+                import spotipy
+                from spotipy.oauth2 import SpotifyClientCredentials
+
+                sp = spotipy.Spotify(
+                    client_credentials_manager=SpotifyClientCredentials(
+                        client_id=cid,
+                        client_secret=csec,
+                    )
+                )
+                sp.user_playlists("spotify", limit=1)
+                llamar_en_ui(self._fin_prueba_spotify, True, "")
+            except Exception as e:
+                llamar_en_ui(self._fin_prueba_spotify, False, str(e))
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _fin_prueba_spotify(self, ok: bool, err: str):
+        self.btn_sp_probar.Enable()
+        if ok:
+            msg = _("Conexión con Spotify correcta. Credenciales válidas.")
+            self.lbl_sp_estado.SetLabel(msg)
+            speak(msg, interrupt=True)
+        else:
+            msg = _("Error comprobando Spotify: {0}").format(err)
+            self.lbl_sp_estado.SetLabel(msg)
+            mostrar_error(self, msg)
+
     def _on_guardar(self, event):
         config.update_deemix_settings({
             "downloadLocation": self.txt_dir.GetValue().strip() or self._deemix.get("downloadLocation", ""),
@@ -382,6 +548,12 @@ class PreferencesDialog(wx.Dialog):
         config.set("accessibility", "colnav_row_num", self.cb_col_row.GetValue(), save_now=False)
         config.set("accessibility", "colnav_col_header", self.cb_col_hdr.GetValue(), save_now=False)
         config.set("player", "volume", int(self.slider_vol.GetValue()), save_now=True)
+        config.update_spotify_settings(
+            self.txt_sp_id.GetValue(),
+            self.txt_sp_secret.GetValue(),
+            self.cb_sp_fallback.GetValue(),
+            self.txt_sp_redirect.GetValue(),
+        )
 
         speak(_("Preferencias guardadas."), interrupt=True)
         self.EndModal(wx.ID_OK)

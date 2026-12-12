@@ -5,8 +5,10 @@ import argparse
 import os
 import plistlib
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from app.core.version import APP_NAME, APP_VERSION
@@ -33,6 +35,20 @@ def _patch_macos_info_plist(app_bundle: Path):
         plistlib.dump(data, f)
 
 
+def _rmtree_force(path: Path):
+    if not path.exists():
+        return
+
+    def _onexc(func, p, _exc):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except Exception:
+            pass
+
+    shutil.rmtree(path, onexc=_onexc)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Compila DeemixAccess con PyInstaller.")
     parser.add_argument("--universal2", action="store_true", help="Compila binario universal2 en macOS.")
@@ -41,52 +57,77 @@ def main():
 
     dist_dir = BASE_DIR / "dist"
     build_dir = BASE_DIR / "build"
-    if build_dir.exists():
-        shutil.rmtree(build_dir, ignore_errors=True)
+    _rmtree_force(build_dir)
 
-    cmd = [
-        sys.executable, "-m", "PyInstaller",
-        "--noconfirm",
-        "--windowed",
-        "--name", APP_NAME,
-        "--collect-all", "deemix",
-        "--collect-all", "deezer",
-        "--collect-all", "accessible_output2",
-        "--add-data", f"{BASE_DIR / 'data' / 'docs'}{os.pathsep}data/docs",
-    ]
-    if sys.platform == "darwin":
-        cmd.extend([
-            "--collect-all", "wx",
-            "--collect-all", "appscript",
-            "--osx-bundle-identifier", "com.deemixaccess.app",
-        ])
-        arch = "universal2" if args.universal2 else args.target_arch.strip()
-        if arch:
-            cmd.extend(["--target-arch", arch])
-    cmd.append(str(BASE_DIR / "main.py"))
+    use_temp_win = (sys.platform == "win32")
+    temp_root = Path(tempfile.mkdtemp(prefix="deemix_pyi_")) if use_temp_win else None
+    pyi_dist = (temp_root / "dist") if temp_root else dist_dir
+    pyi_work = (temp_root / "build") if temp_root else build_dir
 
-    print("Ejecutando:", " ".join(cmd))
-    res = subprocess.run(cmd, cwd=BASE_DIR)
-    if res.returncode != 0:
-        sys.exit(res.returncode)
+    try:
+        cmd = [
+            sys.executable, "-m", "PyInstaller",
+            "--noconfirm",
+            "--windowed",
+            "--name", APP_NAME,
+            "--distpath", str(pyi_dist),
+            "--workpath", str(pyi_work),
+            "--collect-all", "deemix",
+            "--collect-all", "deezer",
+            "--collect-all", "spotipy",
+            "--collect-all", "accessible_output2",
+            "--add-data", f"{BASE_DIR / 'data' / 'docs'}{os.pathsep}data/docs",
+        ]
+        if sys.platform == "darwin":
+            cmd.extend([
+                "--collect-all", "wx",
+                "--collect-all", "appscript",
+                "--osx-bundle-identifier", "com.deemixaccess.app",
+            ])
+            arch = "universal2" if args.universal2 else args.target_arch.strip()
+            if arch:
+                cmd.extend(["--target-arch", arch])
+        cmd.append(str(BASE_DIR / "main.py"))
 
-    if sys.platform == "darwin":
-        app_bundle = dist_dir / f"{APP_NAME}.app"
-        if app_bundle.is_dir():
-            _patch_macos_info_plist(app_bundle)
-            target = app_bundle / "Contents" / "Resources"
+        print("Ejecutando:", " ".join(cmd))
+        res = subprocess.run(cmd, cwd=BASE_DIR)
+        if res.returncode != 0:
+            sys.exit(res.returncode)
+
+        if use_temp_win:
+            src_app = pyi_dist / APP_NAME
+            dst_app = dist_dir / APP_NAME
+            dst_app.mkdir(parents=True, exist_ok=True)
+            _rmtree_force(dst_app / "_internal")
+            exe_dst = dst_app / f"{APP_NAME}.exe"
+            if exe_dst.exists():
+                try:
+                    os.chmod(exe_dst, stat.S_IWRITE)
+                    exe_dst.unlink()
+                except Exception:
+                    pass
+            shutil.copytree(src_app, dst_app, dirs_exist_ok=True)
+            target = dst_app
+        elif sys.platform == "darwin":
+            app_bundle = dist_dir / f"{APP_NAME}.app"
+            if app_bundle.is_dir():
+                _patch_macos_info_plist(app_bundle)
+                target = app_bundle / "Contents" / "Resources"
+            else:
+                target = dist_dir / APP_NAME
         else:
             target = dist_dir / APP_NAME
-    else:
-        target = dist_dir / APP_NAME
 
-    if target.is_dir():
-        for fn in ("MANUAL.md", "TECLAS.md", "README.md", "version.json"):
-            src = BASE_DIR / fn
-            if src.is_file():
-                shutil.copy2(src, target / fn)
-        salida = (dist_dir / f"{APP_NAME}.app") if (sys.platform == "darwin" and (dist_dir / f"{APP_NAME}.app").is_dir()) else target
-        print(f"Compilación completada en: {salida}")
+        if target.is_dir():
+            for fn in ("MANUAL.md", "TECLAS.md", "README.md", "version.json"):
+                src = BASE_DIR / fn
+                if src.is_file():
+                    shutil.copy2(src, target / fn)
+            salida = (dist_dir / f"{APP_NAME}.app") if (sys.platform == "darwin" and (dist_dir / f"{APP_NAME}.app").is_dir()) else target
+            print(f"Compilación completada en: {salida}")
+    finally:
+        if temp_root:
+            _rmtree_force(temp_root)
 
 
 if __name__ == "__main__":

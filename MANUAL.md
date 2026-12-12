@@ -1,6 +1,6 @@
 # DeemixAccess — Manual de Usuario
 
-**Versión 1.0.1**
+**Versión 1.0.2**
 
 ## 1. Introducción
 DeemixAccess es un cliente accesible para descargar y explorar música desde Deezer usando el motor **deemix**, con controles nativos del sistema para lectores de pantalla (**NVDA**, **JAWS**, **Narrador** en Windows y **VoiceOver** en macOS).
@@ -20,14 +20,38 @@ DeemixAccess es un cliente accesible para descargar y explorar música desde Dee
   - Pulsar **Intro** para abrir álbumes/playlists (canciones) o artistas (álbumes), o descargar la selección marcada (o la canción enfocada si no hay ninguna marcada).
   - Pulsar **Aplicaciones** o **Mayús+F10** para abrir el menú contextual (descargar, vista previa, letra, copiar o abrir enlace).
 
-## 4. Descargar por enlace directo
-En la sección **Descargar por enlace**, pega una o varias URLs de Deezer (canción, álbum, playlist o artista), elige opcionalmente una calidad puntual y pulsa **Añadir enlaces a la cola**.
+## 4. Descargar por enlace directo y usar Spotify
+En la sección **Descargar por enlace**, pega una o varias URLs de **Deezer** o **Spotify** (canción, álbum, playlist o artista), elige opcionalmente una calidad puntual y pulsa **Añadir enlaces a la cola**.
+
+### Cómo obtener tus credenciales de Spotify for Developers (gratis)
+Para descargar listas o enlaces de Spotify y consultar tus **Favoritos de Spotify**, cada usuario debe crear su propia aplicación gratuita en Spotify:
+1. Entra en [Spotify for Developers](https://developer.spotify.com/dashboard) e inicia sesión con tu cuenta de Spotify (vale una cuenta gratuita).
+2. Pulsa **Create app**.
+3. Rellena el formulario:
+   - **App name**: por ejemplo, `DeemixAccess`.
+   - **App description**: por ejemplo, `Uso personal en DeemixAccess`.
+   - **Redirect URI**: escribe exactamente `http://127.0.0.1:8888/callback` y pulsa **Add**. *(Importante: Spotify no admite `localhost`; debe ser `127.0.0.1` con puerto).*
+   - Marca la casilla de aceptación de los términos (*Developer Terms of Service*) y pulsa **Save**.
+4. Dentro de tu aplicación recién creada, abre **Settings** (arriba a la derecha):
+   - Copia el **Client ID**.
+   - Pulsa **View client secret** y copia el **Client Secret**.
+5. En DeemixAccess, abre **Preferencias (`Ctrl+,`) → Spotify**:
+   - Pega **Spotify Client ID** y **Spotify Client Secret**.
+   - Comprueba que **Redirect URI** sea `http://127.0.0.1:8888/callback`.
+   - Pulsa **Comprobar credenciales** para verificar la conexión y luego **Guardar**.
+
+### Ver y descargar tus Favoritos de Spotify
+1. Con las credenciales guardadas, ve a la sección **Favoritos de Spotify** (desde el árbol principal con `Alt+1`) o entra en **Preferencias → Spotify**.
+2. Pulsa **Conectar Spotify...** (o **Conectar cuenta de Spotify (favoritos)...**): se abrirá tu navegador para que aceptes el permiso de lectura de biblioteca (*Canciones que te gustan*).
+3. Al aceptar, la ventana del navegador te indicará que ya puedes cerrarla y DeemixAccess cargará automáticamente tus canciones favoritas de Spotify.
+4. En la lista **Favoritos de Spotify** puedes usar **Espacio** para seleccionar canciones, **Intro** o el menú **Aplicaciones** para descargarlas mediante Deezer, y **`Ctrl+R`** para escuchar la vista previa.
 
 ## 5. Preferencias, calidades y plantillas (**Ctrl+,**)
 - **Descargas y Calidad:** carpeta de salida, calidad (`FLAC`, `MP3 320`, `MP3 128`), reducción automática y política ante archivos existentes.
 - **Carpetas y Plantillas:** subcarpetas de artista/álbum/playlist/disco y plantillas de nombre (`%artist%`, `%title%`, `%album%`, `%tracknumber%`, `%position%`).
 - **Etiquetas y Letras:** carátula incrustada, `cover.jpg`, letras sincronizadas `.lrc`, `.m3u8` y ReplayGain.
 - **Accesibilidad y Audio:** frecuencia de avisos hablados (cada 25%, 50%, solo inicio/fin o silencioso), braille, volumen de vista previa y formato de lectura por columnas.
+- **Spotify:** configuración de `Client ID`, `Client Secret`, `Redirect URI`, conexión de cuenta para favoritos y búsqueda alternativa por artista/título.
 
 ## 6. Ayuda contextual (**Ctrl+H**)
 En cualquier botón, casilla, desplegable, árbol o lista de toda la aplicación, pulsa **Ctrl+H** para escuchar una explicación detallada de qué hace ese control y sus atajos.

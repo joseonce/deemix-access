@@ -1,15 +1,18 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "name": "DeemixAccess",
-  "date": "2026-12-11",
+  "date": "2026-12-12",
   "url": "https://github.com/joseonce/deemix-access/releases/latest/download/DeemixAccess.zip",
-  "mac_url": "https://github.com/joseonce/deemix-access/releases/latest/download/DeemixAccess-macOS.zip",
+  "mac_url": "https://github.com/joseonce/deemix-access/releases/latest",
+  "mac_intel_url": "https://github.com/joseonce/deemix-access/releases/latest/download/DeemixAccess-macOS-Intel.dmg",
+  "mac_arm64_url": "https://github.com/joseonce/deemix-access/releases/latest/download/DeemixAccess-macOS-AppleSilicon.dmg",
   "changelog": [
-    "v1.0.1: Actualizador automático portable desde GitHub Releases (comprobación automática al inicio y manual desde Ayuda → Buscar actualizaciones), conservando configuración, cookie ARL y descargas.",
-    "v1.0.1: Reproductor de vistas previas corregido en Windows usando backend WMP10 y atajos separados: Ctrl+R para reproducir la pista enfocada, Ctrl+P para pausar/reanudar, Ctrl+D para detener y Alt+Izquierda/Derecha para avanzar/retroceder 5 s (Preferencias pasa a Ctrl+,).",
-    "v1.0.1: Selección múltiple con Espacio anunciando 'Seleccionado' en primer lugar solo en elementos marcados; Intro descarga la selección (o el elemento enfocado), abre canciones en álbumes/playlists y muestra álbumes en artistas.",
-    "v1.0.1: Menú Cuenta coherente según el estado de sesión y navegación sin robo de foco en árboles de secciones de ventana principal y Preferencias.",
-    "v1.0.1: Rutas y empaquetado adaptados para Windows y macOS (Intel y Apple Silicon).",
-    "v1.0.0: Versión inicial accesible para Windows y macOS con NVDA, JAWS, Narrador y VoiceOver."
+    "v1.0.2: Soporte completo de enlaces de Spotify (playlists, álbumes y pistas) desde Descargar por enlace mediante spotipy y plugin de deemix.",
+    "v1.0.2: Nueva sección «Favoritos de Spotify» con autorización OAuth local, selección con Espacio, descarga por Deezer y vista previa (Ctrl+R).",
+    "v1.0.2: Nueva pestaña «Spotify» en Preferencias (Ctrl+,) para introducir Client ID, Client Secret, Redirect URI y conectar la cuenta.",
+    "v1.0.2: Menú contextual ampliado en Buscador, Mis Favoritos, Favoritos de Spotify y listas de pistas con «Ver canciones del álbum...», «Ver canciones del artista...» y «Ver álbumes del artista...».",
+    "v1.0.2: Manual de usuario (F1) actualizado con guía paso a paso para obtener las credenciales gratuitas en Spotify for Developers y usar Favoritos de Spotify.",
+    "v1.0.2: Créditos añadidos en Ayuda → Acerca de DeemixAccess y mejoras de estabilidad en macOS (wxOSX + VoiceOver).",
+    "v1.0.1: Actualizador automático portable desde GitHub Releases, reproducción con Ctrl+R/Ctrl+P/Ctrl+D, selección con Espacio y navegación sin robo de foco."
   ]
 }

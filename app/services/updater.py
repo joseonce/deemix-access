@@ -179,7 +179,12 @@ class AppUpdateDialog(wx.Dialog):
         self.v_nueva = update_info.get("version", _("Desconocida"))
         self.fecha = update_info.get("date", "")
         if sys.platform == "darwin":
-            self.download_url = update_info.get("mac_url") or update_info.get("url", "") or RELEASES_PAGE_URL
+            import platform
+            arch = platform.machine().lower()
+            if "arm" in arch or "aarch64" in arch:
+                self.download_url = update_info.get("mac_arm64_url") or update_info.get("mac_url") or RELEASES_PAGE_URL
+            else:
+                self.download_url = update_info.get("mac_intel_url") or update_info.get("mac_url") or RELEASES_PAGE_URL
         else:
             self.download_url = update_info.get("url", "")
         self.fallback_download_url = update_info.get("fallback_url", "")

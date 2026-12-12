@@ -300,13 +300,97 @@ class CollectionTracksDialog(wx.Dialog):
         m_dl = menu.Append(wx.ID_ANY, _("Descargar pista(s) seleccionada(s)"))
         m_prev = menu.Append(wx.ID_ANY, _("Reproducir vista previa"))
         m_lyr = menu.Append(wx.ID_ANY, _("Ver letra..."))
-        m_web = menu.Append(wx.ID_ANY, _("Abrir en Deezer"))
         self.Bind(wx.EVT_MENU, lambda e: self._descargar_seleccion(), m_dl)
         self.Bind(wx.EVT_MENU, lambda e: self._reproducir_seleccion(), m_prev)
         self.Bind(wx.EVT_MENU, lambda e: self._ver_letra(), m_lyr)
+        agregar_opciones_contextuales_artista_album(menu, self, t)
+        m_web = menu.Append(wx.ID_ANY, _("Abrir en Deezer"))
         self.Bind(wx.EVT_MENU, lambda e: webbrowser.open(t.get("link", "")), m_web)
         self.PopupMenu(menu)
         menu.Destroy()
+
+
+def abrir_coleccion_contextual(parent, item: dict, modo: str):
+    """Abre canciones del álbum, canciones del artista o álbumes del artista de un ítem."""
+    if not item:
+        return
+    es_spotify = item.get("source") == "spotify"
+    tipo = item.get("type", "")
+    resuelto = None
+
+    if modo == "album_tracks":
+        if tipo == "album" and item.get("id") and not es_spotify:
+            resuelto = item
+        elif item.get("album_id"):
+            aid = str(item["album_id"])
+            resuelto = {
+                "type": "album",
+                "id": aid,
+                "title": item.get("album", "") or item.get("title", ""),
+                "artist": item.get("artist", ""),
+                "link": f"https://www.deezer.com/album/{aid}",
+            }
+    elif modo in ("artist_tracks", "artist_albums"):
+        if tipo == "artist" and item.get("id") and not es_spotify:
+            resuelto = item
+        elif item.get("artist_id"):
+            arid = str(item["artist_id"])
+            resuelto = {
+                "type": "artist",
+                "id": arid,
+                "title": item.get("artist", ""),
+                "artist": _("Artista"),
+                "link": f"https://www.deezer.com/artist/{arid}",
+            }
+
+    def _mostrar(coleccion: dict):
+        if not coleccion:
+            speak(_("No se encontró ese álbum o artista en Deezer."), interrupt=True)
+            return
+        if modo == "artist_albums":
+            dlg = ArtistAlbumsDialog(parent, coleccion)
+        else:
+            dlg = CollectionTracksDialog(parent, coleccion)
+        dlg.ShowModal()
+        dlg.Destroy()
+
+    if resuelto is not None:
+        _mostrar(resuelto)
+        return
+
+    objetivo = "album" if modo == "album_tracks" else "artist"
+    speak(_("Consultando información en Deezer..."), interrupt=True)
+
+    def _bg():
+        try:
+            col = deezer_service.resolver_coleccion_item(item, objetivo)
+        except Exception:
+            col = None
+        llamar_en_ui(_mostrar, col)
+
+    threading.Thread(target=_bg, daemon=True).start()
+
+
+def agregar_opciones_contextuales_artista_album(menu: wx.Menu, window: wx.Window, item: dict):
+    """Agrega al menú contextual opciones para listar canciones del álbum o del artista."""
+    if not item:
+        return
+    tipo = item.get("type", "")
+    if tipo == "track":
+        m_alb = menu.Append(wx.ID_ANY, _("Ver canciones del álbum..."))
+        m_art_t = menu.Append(wx.ID_ANY, _("Ver canciones del artista..."))
+        m_art_a = menu.Append(wx.ID_ANY, _("Ver álbumes del artista..."))
+        window.Bind(wx.EVT_MENU, lambda e, it=item: abrir_coleccion_contextual(window, it, "album_tracks"), m_alb)
+        window.Bind(wx.EVT_MENU, lambda e, it=item: abrir_coleccion_contextual(window, it, "artist_tracks"), m_art_t)
+        window.Bind(wx.EVT_MENU, lambda e, it=item: abrir_coleccion_contextual(window, it, "artist_albums"), m_art_a)
+    elif tipo == "album":
+        m_art_t = menu.Append(wx.ID_ANY, _("Ver canciones del artista..."))
+        m_art_a = menu.Append(wx.ID_ANY, _("Ver álbumes del artista..."))
+        window.Bind(wx.EVT_MENU, lambda e, it=item: abrir_coleccion_contextual(window, it, "artist_tracks"), m_art_t)
+        window.Bind(wx.EVT_MENU, lambda e, it=item: abrir_coleccion_contextual(window, it, "artist_albums"), m_art_a)
+    elif tipo == "artist":
+        m_art_t = menu.Append(wx.ID_ANY, _("Ver canciones del artista..."))
+        window.Bind(wx.EVT_MENU, lambda e, it=item: abrir_coleccion_contextual(window, it, "artist_tracks"), m_art_t)
 
 
 class ArtistAlbumsDialog(wx.Dialog):

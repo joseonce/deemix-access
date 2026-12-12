@@ -75,6 +75,8 @@ class ConfigManager:
         self._app_file = self._config_dir / "app_config.json"
         self._deemix_dir = self._config_dir / "deemix"
         self._deemix_dir.mkdir(parents=True, exist_ok=True)
+        self._spotify_dir = self._deemix_dir / "spotify"
+        self._spotify_file = self._spotify_dir / "config.json"
         self._data = copy.deepcopy(APP_CONFIG_DEFAULTS)
         self._deemix_settings = copy.deepcopy(DEEMIX_DEFAULTS)
         self._deemix_settings["downloadLocation"] = str(get_default_downloads_dir())
@@ -108,6 +110,22 @@ class ConfigManager:
             except Exception as e:
                 log.error(f"Error cargando ajustes de deemix: {e}")
 
+            self._asegurar_config_spotify()
+
+    def _asegurar_config_spotify(self):
+        try:
+            self._spotify_dir.mkdir(parents=True, exist_ok=True)
+            if not self._spotify_file.is_file():
+                plantilla = {
+                    "clientId": "",
+                    "clientSecret": "",
+                    "fallbackSearch": True,
+                    "redirectUri": "http://127.0.0.1:8888/callback",
+                }
+                self._spotify_file.write_text(json.dumps(plantilla, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception as e:
+            log.error(f"Error preparando config.json de Spotify: {e}")
+
     def save(self):
         with self._lock:
             self._app_file.write_text(json.dumps(self._data, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -139,6 +157,56 @@ class ConfigManager:
             self._data.setdefault("account", {})["arl_protected"] = prot
             self._data["account"]["arl_plain"] = plain
             self.save()
+
+    def get_deemix_dir(self) -> Path:
+        return self._deemix_dir
+
+    def get_spotify_config_file(self) -> Path:
+        self._asegurar_config_spotify()
+        return self._spotify_file
+
+    def get_spotify_user_cache_file(self) -> Path:
+        self._asegurar_config_spotify()
+        return self._spotify_dir / ".user-auth-cache"
+
+    def get_spotify_settings(self) -> dict:
+        with self._lock:
+            self._asegurar_config_spotify()
+            defaults = {
+                "clientId": "",
+                "clientSecret": "",
+                "fallbackSearch": True,
+                "redirectUri": "http://127.0.0.1:8888/callback",
+            }
+            try:
+                raw = json.loads(self._spotify_file.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    defaults.update({
+                        "clientId": str(raw.get("clientId", "") or "").strip(),
+                        "clientSecret": str(raw.get("clientSecret", "") or "").strip(),
+                        "fallbackSearch": bool(raw.get("fallbackSearch", True)),
+                        "redirectUri": str(raw.get("redirectUri", "") or "http://127.0.0.1:8888/callback").strip(),
+                    })
+            except Exception as e:
+                log.error(f"Error leyendo config.json de Spotify: {e}")
+            return defaults
+
+    def update_spotify_settings(
+        self,
+        client_id: str,
+        client_secret: str,
+        fallback_search: bool = True,
+        redirect_uri: str = "http://127.0.0.1:8888/callback",
+    ):
+        with self._lock:
+            self._spotify_dir.mkdir(parents=True, exist_ok=True)
+            data = {
+                "clientId": (client_id or "").strip(),
+                "clientSecret": (client_secret or "").strip(),
+                "fallbackSearch": bool(fallback_search),
+                "redirectUri": (redirect_uri or "http://127.0.0.1:8888/callback").strip(),
+            }
+            self._spotify_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
     def get_deemix_settings(self) -> dict:
         with self._lock:

@@ -10,6 +10,10 @@ from typing import Callable, Dict, List, Optional
 
 from deemix import generateDownloadObject
 from deemix.downloader import Downloader
+try:
+    from deemix.plugins.spotify import Spotify
+except ImportError:
+    Spotify = None
 
 from app.core.config_manager import config
 from app.core.speech import llamar_en_ui, speak
@@ -223,11 +227,52 @@ class DownloadManager:
             self._notificar_ui()
             self._ejecutar_descarga(entry)
 
+    @staticmethod
+    def _obtener_plugins() -> dict:
+        plugins = {}
+        if Spotify is not None:
+            try:
+                sp = Spotify(configFolder=config.get_deemix_dir())
+                sp.setup()
+                plugins["spotify"] = sp
+            except Exception as e:
+                log.warning("No se pudo inicializar el plugin de Spotify: %s", e)
+        return plugins
+
     def _ejecutar_descarga(self, entry: QueueEntry):
         listener = _DeemixListener(self, entry)
         try:
             settings = config.get_deemix_settings()
-            dl_obj = generateDownloadObject(deezer_service.dz, entry.link, entry.bitrate, listener=listener)
+            plugins = self._obtener_plugins()
+            es_spotify = "spotify" in entry.link.lower()
+            if es_spotify:
+                if Spotify is None:
+                    raise RuntimeError(_("Falta el paquete 'spotipy' para procesar enlaces de Spotify."))
+                sp_plugin = plugins.get("spotify")
+                if not sp_plugin or not sp_plugin.enabled:
+                    raise RuntimeError(
+                        _("Configura tu Client ID y Client Secret de Spotify en Preferencias (Ctrl+,) → Spotify.")
+                    )
+
+            dl_obj = generateDownloadObject(
+                deezer_service.dz,
+                entry.link,
+                entry.bitrate,
+                plugins=plugins,
+                listener=listener,
+            )
+            if getattr(dl_obj, "__type__", "") == "Convertable":
+                plugin = plugins.get(getattr(dl_obj, "plugin", ""))
+                if not plugin:
+                    raise RuntimeError(_("No hay ningún plugin disponible para convertir este enlace."))
+                speak(
+                    _("Convirtiendo lista de Spotify en pistas de Deezer: {0}").format(
+                        getattr(dl_obj, "title", None) or entry.title
+                    ),
+                    interrupt=False,
+                )
+                dl_obj = plugin.convert(deezer_service.dz, dl_obj, settings, listener=listener)
+
             with self._lock:
                 if entry.status == _("Cancelada"):
                     return

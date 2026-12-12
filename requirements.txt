@@ -9,6 +9,7 @@ appscript>=1.2.2; sys_platform == "darwin"
 # --- Motor Deezer / deemix ---
 deemix>=3.6.6
 deezer-py>=1.3.7
+spotipy>=2.23.0
 pycryptodomex>=3.18.0
 mutagen>=1.47.0
 requests>=2.31.0
