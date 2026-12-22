@@ -17,7 +17,7 @@
 <body>
 <main>
 <h1>DeemixAccess — Manual de Usuario</h1>
-<p><strong>Versión 1.0.2</strong></p>
+<p><strong>Versión 1.0.3</strong></p>
 
 <h2>1. Introducción</h2>
 <p><strong>DeemixAccess</strong> es un cliente accesible para Windows y macOS basado en <code>Python</code>, <code>wxPython</code> y <code>deemix</code>, diseñado para un control 100 % por teclado con <strong>NVDA</strong>, <strong>JAWS</strong>, <strong>Narrador de Windows</strong> y <strong>VoiceOver</strong>.</p>
@@ -31,14 +31,15 @@
 
 <h2>3. Buscar, explorar, favoritos y preescuchar</h2>
 <ul>
-  <li><strong>Alt+1</strong> mueve el foco al árbol de secciones: <em>Buscador</em>, <em>Descargar por enlace</em>, <em>Mis Playlists</em>, <em>Mis Favoritos</em>, <em>Favoritos de Spotify</em> y <em>Cola de descargas</em>.</li>
+  <li><strong>Alt+1</strong> mueve el foco al árbol de secciones: <em>Buscador</em>, <em>Descargar por enlace</em>, <em>Mis Playlists</em>, <em>Mis Favoritos</em>, <em>Favoritos de Spotify</em>, <em>Playlists de Spotify</em> y <em>Cola de descargas</em>.</li>
   <li><strong>Alt+2</strong> enfoca el cuadro principal de la sección activa y <strong>Alt+3</strong> salta a la lista de resultados.</li>
   <li>En cualquier lista: <strong>Flecha Izquierda/Derecha</strong> o <strong>Ctrl+1..9</strong> leen columna a columna, <strong>Espacio</strong> selecciona o deselecciona elementos para descargar, <strong>Intro</strong> descarga la selección (o la canción enfocada) o abre canciones de álbum/playlist y álbumes de artista, y <strong>Aplicaciones / Mayús+F10</strong> abre el menú contextual (descargar, vista previa, letra, etc.).</li>
   <li>En reproducción de vistas previas: <strong>Ctrl+R</strong> reproduce la pista enfocada, <strong>Ctrl+P</strong> pausa o reanuda, <strong>Ctrl+D</strong> detiene y <strong>Alt+Izquierda/Derecha</strong> retrocede o avanza 5 segundos.</li>
 </ul>
 
-<h2>4. Cómo obtener credenciales de Spotify y ver tus Favoritos de Spotify</h2>
-<p>Para descargar enlaces de Spotify (playlists, álbumes o canciones) y consultar tus <strong>Favoritos de Spotify</strong>, necesitas tus propias credenciales gratuitas de Spotify for Developers:</p>
+<h2>4. Descargar playlists de Spotify (con o sin credenciales) y Favoritos de Spotify</h2>
+<p>Las playlists, álbumes y canciones públicas de Spotify (incluidas las listas editoriales y enlaces cortos <code>spotify.link</code>) pueden descargarse directamente desde <strong>Descargar por enlace</strong> o explorarse pista a pista desde <strong>Playlists de Spotify → Abrir enlace de playlist...</strong> sin configurar credenciales ni tener cuenta Premium de Spotify (hasta 100 pistas por lista pública).</p>
+<p>Si además deseas ver tus <strong>Playlists privadas de Spotify</strong>, descargar listas de más de 100 canciones o consultar tus <strong>Favoritos de Spotify</strong>, puedes configurar tus propias credenciales gratuitas de Spotify for Developers:</p>
 <ol>
   <li>Entra en <a href="https://developer.spotify.com/dashboard">https://developer.spotify.com/dashboard</a> e inicia sesión con tu cuenta de Spotify (no hace falta que sea Premium).</li>
   <li>Pulsa <strong>Create app</strong>.</li>
@@ -47,7 +48,7 @@
   <li>Marca la casilla de aceptación de los términos (<em>Developer Terms of Service</em>) y pulsa <strong>Save</strong>.</li>
   <li>Dentro de tu aplicación, abre <strong>Settings</strong>: copia el <strong>Client ID</strong>, pulsa <strong>View client secret</strong> y copia el <strong>Client Secret</strong>.</li>
   <li>En DeemixAccess, abre <strong>Preferencias (Ctrl+,) → Spotify</strong>, pega tu <strong>Client ID</strong> y <strong>Client Secret</strong>, deja <code>http://127.0.0.1:8888/callback</code> en Redirect URI, pulsa <strong>Comprobar credenciales</strong> y luego <strong>Guardar</strong>.</li>
-  <li>Para ver tus canciones guardadas en Spotify, entra en la sección <strong>Favoritos de Spotify</strong> (<code>Alt+1</code>) o en <strong>Preferencias → Spotify</strong> y pulsa <strong>Conectar Spotify...</strong>: se abrirá tu navegador para autorizar el permiso de lectura de biblioteca y se cargarán tus favoritos automáticamente.</li>
+  <li>Para ver tus canciones guardadas y playlists privadas en Spotify, entra en <strong>Favoritos de Spotify</strong> o <strong>Playlists de Spotify</strong> (<code>Alt+1</code>) o en <strong>Preferencias → Spotify</strong> y pulsa <strong>Conectar Spotify...</strong>: se abrirá tu navegador para autorizar el permiso de lectura y se cargará tu biblioteca automáticamente.</li>
 </ol>
 
 <h2>5. Preferencias y plantillas (Ctrl+,)</h2>

@@ -8,7 +8,10 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
+
+from app.core.version import APP_VERSION
 
 
 REPO_OWNER = "joseonce"
@@ -106,6 +109,22 @@ def main():
         ver_info = json.load(f)
 
     version_str = ver_info.get("version", "1.0.0")
+    if version_str != APP_VERSION:
+        print(f"[ERROR] version.json ({version_str}) no coincide con app/core/version.py ({APP_VERSION}).")
+        sys.exit(1)
+
+    win_zip = os.path.join(base_dir, "DeemixAccess.zip")
+    if os.path.isfile(win_zip):
+        with zipfile.ZipFile(win_zip, "r") as zf:
+            zip_ver = json.loads(zf.read("DeemixAccess/version.json").decode("utf-8")).get("version", "")
+        if zip_ver != version_str:
+            print(
+                f"[ERROR] DeemixAccess.zip contiene version.json={zip_ver}, pero se intenta publicar v{version_str}. "
+                "Vuelve a ejecutar build_exe.py y build_package.py."
+            )
+            sys.exit(1)
+        print(f"[OK] DeemixAccess.zip verificado para v{zip_ver}")
+
     tag_name = f"v{version_str}"
     release_name = f"DeemixAccess {tag_name}"
 
@@ -113,6 +132,7 @@ def main():
     relevant_notes = [line for line in changelog_lines if version_str in line] or changelog_lines[:10]
     body_text = "\n".join(f"- {n}" for n in relevant_notes)
 
+    created_as_draft = False
     release_url = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/tags/{tag_name}"
     try:
         release_data = _api_request(release_url, token)
@@ -120,13 +140,13 @@ def main():
     except urllib.error.HTTPError as e:
         if e.code != 404:
             raise
-        print(f"Creando Release {tag_name}...")
+        print(f"Creando Release borrador {tag_name} (se publicará al terminar la subida de archivos)...")
         payload = json.dumps({
             "tag_name": tag_name,
             "target_commitish": "main",
             "name": release_name,
             "body": body_text,
-            "draft": False,
+            "draft": True,
             "prerelease": False,
         }).encode("utf-8")
         release_data = _api_request(
@@ -136,9 +156,9 @@ def main():
             method="POST",
             content_type="application/json",
         )
-        print(f"[OK] Release creada: {release_data.get('html_url')}")
+        created_as_draft = True
+        print(f"[OK] Borrador creado (ID: {release_data.get('id')})")
 
-    win_zip = os.path.join(base_dir, "DeemixAccess.zip")
     mac_zip = os.path.join(base_dir, "DeemixAccess-macOS.zip")
     uploaded = False
     for zp in (win_zip, mac_zip):
@@ -149,6 +169,18 @@ def main():
     if not uploaded:
         print("[ERROR] No se encontró DeemixAccess.zip ni DeemixAccess-macOS.zip. Ejecuta build_exe.py y build_package.py primero.")
         sys.exit(1)
+
+    if created_as_draft:
+        print(f"Publicando Release {tag_name}...")
+        pub_payload = json.dumps({"draft": False}).encode("utf-8")
+        release_data = _api_request(
+            f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/{release_data['id']}",
+            token,
+            data=pub_payload,
+            method="PATCH",
+            content_type="application/json",
+        )
+        print(f"[OK] Release publicada: {release_data.get('html_url')}")
 
     print(f"Página de Release: {release_data.get('html_url')}")
 

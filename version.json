@@ -1,18 +1,17 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "name": "DeemixAccess",
-  "date": "2026-12-12",
-  "url": "https://github.com/joseonce/deemix-access/releases/latest/download/DeemixAccess.zip",
-  "mac_url": "https://github.com/joseonce/deemix-access/releases/latest",
-  "mac_intel_url": "https://github.com/joseonce/deemix-access/releases/latest/download/DeemixAccess-macOS-Intel.dmg",
-  "mac_arm64_url": "https://github.com/joseonce/deemix-access/releases/latest/download/DeemixAccess-macOS-AppleSilicon.dmg",
+  "date": "2026-12-22",
+  "url": "https://github.com/joseonce/deemix-access/releases/download/v1.0.3/DeemixAccess.zip",
+  "mac_url": "https://github.com/joseonce/deemix-access/releases/tag/v1.0.3",
+  "mac_intel_url": "https://github.com/joseonce/deemix-access/releases/download/v1.0.3/DeemixAccess-macOS-Intel.dmg",
+  "mac_arm64_url": "https://github.com/joseonce/deemix-access/releases/download/v1.0.3/DeemixAccess-macOS-AppleSilicon.dmg",
   "changelog": [
-    "v1.0.2: Soporte completo de enlaces de Spotify (playlists, álbumes y pistas) desde Descargar por enlace mediante spotipy y plugin de deemix.",
-    "v1.0.2: Nueva sección «Favoritos de Spotify» con autorización OAuth local, selección con Espacio, descarga por Deezer y vista previa (Ctrl+R).",
-    "v1.0.2: Nueva pestaña «Spotify» en Preferencias (Ctrl+,) para introducir Client ID, Client Secret, Redirect URI y conectar la cuenta.",
-    "v1.0.2: Menú contextual ampliado en Buscador, Mis Favoritos, Favoritos de Spotify y listas de pistas con «Ver canciones del álbum...», «Ver canciones del artista...» y «Ver álbumes del artista...».",
-    "v1.0.2: Manual de usuario (F1) actualizado con guía paso a paso para obtener las credenciales gratuitas en Spotify for Developers y usar Favoritos de Spotify.",
-    "v1.0.2: Créditos añadidos en Ayuda → Acerca de DeemixAccess y mejoras de estabilidad en macOS (wxOSX + VoiceOver).",
+    "v1.0.3: Descarga completa de listas (playlists), álbumes y canciones públicas de Spotify sin necesidad de credenciales ni Spotify Premium, incluyendo listas editoriales y enlaces cortos (spotify.link / spoti.fi).",
+    "v1.0.3: Nueva sección «Playlists de Spotify» en el árbol principal para explorar tus playlists conectadas, abrir cualquier playlist pública por enlace, preescuchar pistas, ver letras y descargar canciones sueltas o la lista completa.",
+    "v1.0.3: Motor de Spotify actualizado para los cambios de la API de Spotify 2026 (/playlists/{id}/items, validación de credenciales sin endpoints obsoletos y respaldo automático por embed público).",
+    "v1.0.3: Actualizador reforzado con URL versionada exacta, verificación de versión del paquete ZIP y comprobación automática del ejecutable compilado para impedir bucles entre versiones.",
+    "v1.0.2: Soporte de enlaces de Spotify, sección «Favoritos de Spotify» con OAuth local y menú contextual artista/álbum.",
     "v1.0.1: Actualizador automático portable desde GitHub Releases, reproducción con Ctrl+R/Ctrl+P/Ctrl+D, selección con Espacio y navegación sin robo de foco."
   ]
 }

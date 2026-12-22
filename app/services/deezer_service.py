@@ -338,6 +338,8 @@ class DeezerService:
                 or "deezer.page.link" in tl
                 or "open.spotify.com" in tl
                 or "link.tospotify.com" in tl
+                or "spotify.link" in tl
+                or "spoti.fi" in tl
                 or tl.startswith("spotify:")
             ):
                 enlaces.append(t)

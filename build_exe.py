@@ -101,9 +101,12 @@ def main():
             _rmtree_force(dst_app / "_internal")
             exe_dst = dst_app / f"{APP_NAME}.exe"
             if exe_dst.exists():
+                os.chmod(exe_dst, stat.S_IWRITE)
+                exe_dst.unlink()
+            stale_dist_zip = dist_dir / f"{APP_NAME}.zip"
+            if stale_dist_zip.is_file():
                 try:
-                    os.chmod(exe_dst, stat.S_IWRITE)
-                    exe_dst.unlink()
+                    stale_dist_zip.unlink()
                 except Exception:
                     pass
             shutil.copytree(src_app, dst_app, dirs_exist_ok=True)

@@ -359,8 +359,9 @@ class PreferencesDialog(wx.Dialog):
         sp_cfg = config.get_spotify_settings()
 
         intro = wx.StaticText(p, label=_(
-            "Para descargar enlaces de Spotify y ver tus favoritos, introduce tus credenciales de "
-            "Spotify for Developers (consulta el Manual con F1 para ver los pasos exactos)."
+            "Las playlists, álbumes y canciones públicas de Spotify ya pueden descargarse sin credenciales. "
+            "Si además quieres ver tus Favoritos y Playlists privadas de Spotify (o listas de más de 100 pistas), "
+            "introduce tus credenciales de Spotify for Developers (ver Manual con F1)."
         ))
         intro.Wrap(490)
         s.Add(intro, 0, wx.ALL, 8)
@@ -413,8 +414,8 @@ class PreferencesDialog(wx.Dialog):
         s.Add(fila_btn1, 0, wx.ALL, 6)
 
         fila_btn2 = wx.BoxSizer(wx.HORIZONTAL)
-        self.btn_sp_oauth = wx.Button(p, label=_("C&onectar cuenta de Spotify (favoritos)..."))
-        self.btn_sp_oauth.SetHelpText(_("Abre tu navegador para autorizar a DeemixAccess a leer tus canciones favoritas de Spotify."))
+        self.btn_sp_oauth = wx.Button(p, label=_("C&onectar cuenta de Spotify (favoritos y playlists)..."))
+        self.btn_sp_oauth.SetHelpText(_("Abre tu navegador para autorizar a DeemixAccess a leer tus playlists y canciones favoritas de Spotify."))
         self.btn_sp_oauth.Bind(wx.EVT_BUTTON, self._on_conectar_spotify)
         fila_btn2.Add(self.btn_sp_oauth, 0, wx.RIGHT, 8)
 
@@ -487,17 +488,9 @@ class PreferencesDialog(wx.Dialog):
         speak(_("Comprobando credenciales en Spotify..."), interrupt=True)
 
         def _bg():
+            from app.services.spotify_service import spotify_service
             try:
-                import spotipy
-                from spotipy.oauth2 import SpotifyClientCredentials
-
-                sp = spotipy.Spotify(
-                    client_credentials_manager=SpotifyClientCredentials(
-                        client_id=cid,
-                        client_secret=csec,
-                    )
-                )
-                sp.user_playlists("spotify", limit=1)
+                spotify_service.probar_credenciales(cid, csec)
                 llamar_en_ui(self._fin_prueba_spotify, True, "")
             except Exception as e:
                 llamar_en_ui(self._fin_prueba_spotify, False, str(e))

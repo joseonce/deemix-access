@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 import uuid
 import webbrowser
+import zipfile
 
 import wx
 
@@ -71,12 +72,54 @@ def confirm_update_ready():
                 pass
 
 
+def validar_paquete_zip(zip_path: str, expected_version: str = "") -> str:
+    """Valida que el paquete ZIP es íntegro y contiene una versión superior a la instalada."""
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = set(zf.namelist())
+        if not any(n.endswith("DeemixAccess.exe") for n in names):
+            raise RuntimeError(_("El paquete descargado no contiene DeemixAccess.exe."))
+
+        ver_member = None
+        for candidate in ("DeemixAccess/version.json", "version.json"):
+            if candidate in names:
+                ver_member = candidate
+                break
+
+        if not ver_member:
+            raise RuntimeError(_("El paquete descargado no contiene version.json para verificar la versión."))
+
+        meta = json.loads(zf.read(ver_member).decode("utf-8"))
+        zip_ver = str(meta.get("version", "")).strip()
+        if not zip_ver:
+            raise RuntimeError(_("El archivo version.json del paquete no especifica ninguna versión."))
+
+        if parse_version(zip_ver) <= parse_version(APP_VERSION):
+            raise RuntimeError(
+                _(
+                    "El paquete descargado contiene la versión {0}, que no es superior a tu versión actual ({1}). "
+                    "Se canceló la instalación para evitar bucles entre versiones."
+                ).format(zip_ver, APP_VERSION)
+            )
+        if expected_version and parse_version(zip_ver) < parse_version(expected_version):
+            raise RuntimeError(
+                _(
+                    "El paquete descargado corresponde a la versión {0}, pero se esperaba la versión {1}. "
+                    "Se canceló la instalación para evitar bucles entre versiones."
+                ).format(zip_ver, expected_version)
+            )
+        return zip_ver
+
+
 def check_for_app_update(raise_on_error: bool = False):
     """Consulta version.json en GitHub y devuelve los datos si hay versión superior."""
     try:
         req = urllib.request.Request(
             CHECK_UPDATE_URL,
-            headers={"User-Agent": f"{APP_NAME}/{APP_VERSION} (Portable)"},
+            headers={
+                "User-Agent": f"{APP_NAME}/{APP_VERSION} (Portable)",
+                "Cache-Control": "no-cache",
+                "Pragma": "no-cache",
+            },
         )
         with urllib.request.urlopen(req, timeout=8) as response:
             if response.status == 200:
@@ -330,6 +373,7 @@ class AppUpdateDialog(wx.Dialog):
                                 last_reported_pct = pct
                                 wx.CallAfter(self._update_progress, pct, downloaded, total_size)
 
+                validar_paquete_zip(temp_zip, self.v_nueva)
                 wx.CallAfter(self._on_download_finished, temp_zip)
                 return
             except Exception as e:

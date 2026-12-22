@@ -18,6 +18,7 @@ except ImportError:
 from app.core.config_manager import config
 from app.core.speech import llamar_en_ui, speak
 from app.services.deezer_service import bitrate_desde_clave, deezer_service, etiqueta_bitrate
+from app.services.spotify_service import spotify_service
 
 log = logging.getLogger(__name__)
 
@@ -243,35 +244,55 @@ class DownloadManager:
         listener = _DeemixListener(self, entry)
         try:
             settings = config.get_deemix_settings()
-            plugins = self._obtener_plugins()
-            es_spotify = "spotify" in entry.link.lower()
+            es_spotify = spotify_service.es_enlace_spotify(entry.link)
             if es_spotify:
-                if Spotify is None:
-                    raise RuntimeError(_("Falta el paquete 'spotipy' para procesar enlaces de Spotify."))
-                sp_plugin = plugins.get("spotify")
-                if not sp_plugin or not sp_plugin.enabled:
-                    raise RuntimeError(
-                        _("Configura tu Client ID y Client Secret de Spotify en Preferencias (Ctrl+,) → Spotify.")
-                    )
+                def _on_sp_status(title: str, artist: str, item_type: str, total: int):
+                    with self._lock:
+                        if title:
+                            entry.title = title
+                        if artist:
+                            entry.artist = artist
+                        if item_type:
+                            entry.item_type = item_type
+                        entry.total = max(1, int(total or 1))
+                    self._notificar_ui()
+                    if item_type == "spotify_playlist":
+                        speak(
+                            _("Convirtiendo lista de Spotify en pistas de Deezer: {0} ({1} pistas)").format(
+                                title or entry.title, max(1, int(total or 1))
+                            ),
+                            interrupt=False,
+                        )
 
-            dl_obj = generateDownloadObject(
-                deezer_service.dz,
-                entry.link,
-                entry.bitrate,
-                plugins=plugins,
-                listener=listener,
-            )
-            if getattr(dl_obj, "__type__", "") == "Convertable":
-                plugin = plugins.get(getattr(dl_obj, "plugin", ""))
-                if not plugin:
-                    raise RuntimeError(_("No hay ningún plugin disponible para convertir este enlace."))
-                speak(
-                    _("Convirtiendo lista de Spotify en pistas de Deezer: {0}").format(
-                        getattr(dl_obj, "title", None) or entry.title
-                    ),
-                    interrupt=False,
+                dl_obj = spotify_service.generar_objeto_descarga(
+                    deezer_service.dz,
+                    entry.link,
+                    entry.bitrate,
+                    settings,
+                    listener=listener,
+                    is_canceled_cb=lambda: entry.status == _("Cancelada"),
+                    on_status=_on_sp_status,
                 )
-                dl_obj = plugin.convert(deezer_service.dz, dl_obj, settings, listener=listener)
+            else:
+                plugins = self._obtener_plugins()
+                dl_obj = generateDownloadObject(
+                    deezer_service.dz,
+                    entry.link,
+                    entry.bitrate,
+                    plugins=plugins,
+                    listener=listener,
+                )
+                if getattr(dl_obj, "__type__", "") == "Convertable":
+                    plugin = plugins.get(getattr(dl_obj, "plugin", ""))
+                    if not plugin:
+                        raise RuntimeError(_("No hay ningún plugin disponible para convertir este enlace."))
+                    speak(
+                        _("Convirtiendo lista de Spotify en pistas de Deezer: {0}").format(
+                            getattr(dl_obj, "title", None) or entry.title
+                        ),
+                        interrupt=False,
+                    )
+                    dl_obj = plugin.convert(deezer_service.dz, dl_obj, settings, listener=listener)
 
             with self._lock:
                 if entry.status == _("Cancelada"):

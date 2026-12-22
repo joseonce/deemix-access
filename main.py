@@ -15,7 +15,29 @@ from app.core.paths import inicializar_directorios
 from app.core.logger import configurar_logging
 
 
+def _procesar_consulta_version() -> bool:
+    """Permite verificar la versión real compilada en el ejecutable sin abrir interfaz gráfica."""
+    args = sys.argv[1:]
+    target = None
+    for i, arg in enumerate(args):
+        if arg == "--write-version" and i + 1 < len(args):
+            target = args[i + 1]
+            break
+        if arg.startswith("--write-version="):
+            target = arg.split("=", 1)[1]
+            break
+    if target is None:
+        return False
+    from app.core.version import APP_VERSION
+    os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(APP_VERSION)
+    return True
+
+
 def main():
+    if _procesar_consulta_version():
+        return
     from app.services.updater import confirm_update_ready
 
     confirm_update_ready()

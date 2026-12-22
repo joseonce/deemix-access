@@ -36,13 +36,15 @@ class DeemixAccessTests(unittest.TestCase):
         urls = DeezerService.extraer_enlaces(
             "https://www.deezer.com/es/album/302127\nhttps://deezer.page.link/abc123\n"
             "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=123\n"
-            "https://link.tospotify.com/xyz spotify:track:111 invalid"
+            "https://link.tospotify.com/xyz https://spotify.link/abc https://spoti.fi/def spotify:track:111 invalid"
         )
         self.assertEqual(urls, [
             "https://www.deezer.com/es/album/302127",
             "https://deezer.page.link/abc123",
             "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=123",
             "https://link.tospotify.com/xyz",
+            "https://spotify.link/abc",
+            "https://spoti.fi/def",
             "spotify:track:111",
         ])
 
@@ -87,6 +89,9 @@ class DeemixAccessTests(unittest.TestCase):
                 frame.lista_favoritos,
                 frame.lista_spotify_favs,
                 frame.btn_sp_conectar,
+                frame.lista_spotify_playlists,
+                frame.btn_sp_pl_url,
+                frame.btn_sp_pl_conectar,
                 frame.lista_cola,
                 frame.btn_pausa_cola,
                 frame.btn_repro_play,
@@ -608,6 +613,178 @@ class DeemixAccessTests(unittest.TestCase):
                 self.assertEqual(mock_art.call_args[0][1]["id"], "27")
         finally:
             frame.Destroy()
+
+    def test_spotify_playlists_embed_api_conversion_and_ui(self):
+        import json
+        import wx
+        from unittest.mock import MagicMock
+        from deemix.types.DownloadObjects import Collection
+        from app.services.spotify_service import SpotifyService
+        from app.ui.main_frame import MainFrame
+
+        svc = SpotifyService()
+        self.assertEqual(
+            svc.parsear_enlace("https://open.spotify.com/intl-es/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc"),
+            ("https://open.spotify.com/intl-es/playlist/37i9dQZF1DXcBWIGoYBM5M", "playlist", "37i9dQZF1DXcBWIGoYBM5M"),
+        )
+        self.assertEqual(
+            svc.parsear_enlace("spotify:playlist:1234567890abcdef"),
+            ("spotify:playlist:1234567890abcdef", "playlist", "1234567890abcdef"),
+        )
+
+        # 1) Playlist pública vía embed (sin credenciales ni OAuth)
+        fake_embed = {
+            "props": {
+                "pageProps": {
+                    "state": {
+                        "data": {
+                            "entity": {
+                                "type": "playlist",
+                                "name": "Lista Pública",
+                                "subtitle": "Spotify",
+                                "coverArt": {"sources": [{"url": "https://img/cover.jpg"}]},
+                                "trackList": [
+                                    {
+                                        "uri": "spotify:track:AAA111",
+                                        "title": "One More Time",
+                                        "subtitle": "Daft Punk",
+                                        "duration": 320000,
+                                        "isExplicit": False,
+                                        "audioPreview": {"url": "https://p.scdn.co/prev1.mp3"},
+                                    },
+                                    {
+                                        "uri": "spotify:track:BBB222",
+                                        "title": "Pista Inexistente",
+                                        "subtitle": "Nadie",
+                                        "duration": 180000,
+                                        "isExplicit": True,
+                                    },
+                                ],
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fake_resp = MagicMock(status_code=200, text=f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(fake_embed)}</script></html>')
+        with patch.object(svc, "tiene_sesion", return_value=False), \
+             patch.object(svc, "tiene_credenciales", return_value=False), \
+             patch("app.services.spotify_service.requests.get", return_value=fake_resp):
+            res = svc.obtener_playlist_completa("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
+            self.assertEqual(res["via"], "embed")
+            self.assertEqual(res["playlist"]["title"], "Lista Pública")
+            self.assertEqual(len(res["tracks"]), 2)
+            self.assertEqual(res["tracks"][0]["title"], "One More Time")
+            self.assertEqual(res["tracks"][0]["preview"], "https://p.scdn.co/prev1.mp3")
+
+            # Conversión a Collection de deemix
+            fake_dz = MagicMock()
+            fake_dz.api.get_artist.return_value = {"id": 5080, "name": "Various Artists"}
+            fake_dz.api.get_track_id_from_metadata.side_effect = lambda art, tit, alb: "3135553" if "One More Time" in tit else "0"
+            fake_dz.api.get_track.return_value = {
+                "id": 3135553,
+                "title": "One More Time",
+                "artist": {"id": 27, "name": "Daft Punk"},
+                "album": {"id": 302127, "title": "Discovery"},
+            }
+            fake_dz.api.search_track.return_value = {"data": []}
+            dl_obj = svc.generar_objeto_descarga(
+                fake_dz,
+                "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+                3,
+                {"queueConcurrency": 2},
+            )
+            self.assertIsInstance(dl_obj, Collection)
+            self.assertEqual(dl_obj.type, "spotify_playlist")
+            self.assertEqual(dl_obj.size, 2)
+            self.assertEqual(dl_obj.collection["tracks"][0]["id"], 3135553)
+            self.assertEqual(dl_obj.collection["tracks"][1]["id"], "0")
+
+        # 2) API OAuth con esquema 2026 ('item') y heredado ('track')
+        fake_sp = MagicMock()
+        fake_sp.playlist.return_value = {
+            "id": "PL1234567890",
+            "name": "Mi Lista Privada",
+            "owner": {"id": "u1", "display_name": "Pepe"},
+            "items": {"total": 2},
+            "images": [{"url": "https://img/p.jpg"}],
+            "external_urls": {"spotify": "https://open.spotify.com/playlist/PL1234567890"},
+        }
+        fake_sp.playlist_items.return_value = {
+            "items": [
+                {"item": {"id": "t1", "type": "track", "name": "Tema Nuevo", "artists": [{"name": "Art 1"}], "album": {"name": "Alb 1"}, "duration_ms": 200000}},
+                {"track": {"id": "t2", "type": "track", "name": "Tema Viejo", "artists": [{"name": "Art 2"}], "album": {"name": "Alb 2"}, "duration_ms": 210000}},
+            ],
+            "next": None,
+        }
+        with patch.object(svc, "tiene_sesion", return_value=True), \
+             patch.object(svc, "_cliente_usuario", return_value=fake_sp):
+            res_api = svc.obtener_playlist_completa("https://open.spotify.com/playlist/PL1234567890")
+            self.assertEqual(res_api["via"], "oauth")
+            self.assertEqual([t["title"] for t in res_api["tracks"]], ["Tema Nuevo", "Tema Viejo"])
+
+        # 3) Sección UI 'Playlists de Spotify'
+        with patch("app.ui.main_frame.MainFrame._auto_login_inicial"), \
+             patch("app.services.preview_player.preview_player.bind_parent"), \
+             patch("app.ui.main_frame.speak"), \
+             patch("app.ui.accessible_controls.speak"), \
+             patch("app.ui.main_frame.notificar"):
+            frame = MainFrame()
+            try:
+                pl_item = {
+                    "type": "playlist",
+                    "source": "spotify",
+                    "id": "PL1234567890",
+                    "title": "Mi Lista Privada",
+                    "artist": "Pepe",
+                    "extra": "2 pistas",
+                    "link": "https://open.spotify.com/playlist/PL1234567890",
+                }
+                frame._pintar_spotify_playlists([pl_item], None)
+                self.assertEqual(frame.lista_spotify_playlists.GetItemCount(), 1)
+                with patch("app.ui.main_frame.CollectionTracksDialog") as mock_col:
+                    mock_col.return_value.ShowModal.return_value = wx.ID_CLOSE
+                    frame._activar_spotify_playlist()
+                    mock_col.assert_called_once_with(frame, pl_item)
+
+                frame.lista_spotify_playlists.alternar_marca(0)
+                with patch("app.ui.main_frame.download_manager.encolar_varios", return_value=1) as mock_dl:
+                    frame._activar_spotify_playlist()
+                    mock_dl.assert_called_once()
+                    self.assertEqual(mock_dl.call_args[0][0][0]["link"], pl_item["link"])
+            finally:
+                frame._timer_repro.Stop()
+                frame.Destroy()
+
+    def test_updater_zip_version_guard_prevents_loop(self):
+        import json
+        import tempfile
+        import zipfile
+        from app.core.version import APP_VERSION
+        from app.services import updater
+
+        data = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))
+        self.assertIn(f"/releases/download/v{APP_VERSION}/DeemixAccess.zip", data["url"])
+        self.assertNotIn("fallback_url", data)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            def _make_zip(name: str, ver: str) -> str:
+                zp = Path(tmp) / name
+                with zipfile.ZipFile(zp, "w") as zf:
+                    zf.writestr("DeemixAccess/DeemixAccess.exe", b"MZ")
+                    zf.writestr("DeemixAccess/version.json", json.dumps({"version": ver}))
+                return str(zp)
+
+            ok_zip = _make_zip("ok.zip", "9.9.9")
+            self.assertEqual(updater.validar_paquete_zip(ok_zip, "9.9.9"), "9.9.9")
+
+            same_zip = _make_zip("same.zip", APP_VERSION)
+            with self.assertRaises(RuntimeError):
+                updater.validar_paquete_zip(same_zip, "9.9.9")
+
+            old_zip = _make_zip("old.zip", "1.0.0")
+            with self.assertRaises(RuntimeError):
+                updater.validar_paquete_zip(old_zip, "9.9.9")
 
 
 if __name__ == "__main__":

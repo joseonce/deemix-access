@@ -10,6 +10,7 @@ from app.core.speech import llamar_en_ui, notificar, speak
 from app.services.deezer_service import bitrate_desde_clave, deezer_service, etiqueta_bitrate
 from app.services.download_manager import download_manager
 from app.services.preview_player import preview_player
+from app.services.spotify_service import spotify_service
 from app.ui.accessible_controls import (
     AccessibleListCtrl,
     AccessibleTextCtrl,
@@ -167,7 +168,8 @@ class CollectionTracksDialog(wx.Dialog):
 
     def _init_ui(self):
         s = wx.BoxSizer(wx.VERTICAL)
-        self.lbl_info = wx.StaticText(self, label=_("Cargando pistas desde Deezer..."))
+        origen = "Spotify" if self.item.get("source") == "spotify" else "Deezer"
+        self.lbl_info = wx.StaticText(self, label=_("Cargando pistas desde {0}...").format(origen))
         s.Add(self.lbl_info, 0, wx.ALL, 8)
 
         self.lista = AccessibleListCtrl(
@@ -220,7 +222,18 @@ class CollectionTracksDialog(wx.Dialog):
     def _cargar(self):
         def _bg():
             try:
-                pistas = deezer_service.obtener_pistas_coleccion(self.item["type"], self.item["id"])
+                if self.item.get("source") == "spotify":
+                    if self.item.get("tracks"):
+                        pistas = list(self.item["tracks"])
+                    else:
+                        res = spotify_service.obtener_playlist_completa(self.item.get("link") or self.item.get("id", ""))
+                        pl_meta = res.get("playlist") or {}
+                        for k in ("id", "title", "artist", "link", "cover", "extra"):
+                            if pl_meta.get(k):
+                                self.item[k] = pl_meta[k]
+                        pistas = res.get("tracks") or []
+                else:
+                    pistas = deezer_service.obtener_pistas_coleccion(self.item["type"], self.item["id"])
                 llamar_en_ui(self._pintar, pistas, None)
             except Exception as e:
                 llamar_en_ui(self._pintar, [], str(e))
@@ -232,6 +245,8 @@ class CollectionTracksDialog(wx.Dialog):
             self.lbl_info.SetLabel(_("Error cargando pistas: {0}").format(err))
             mostrar_error(self, err)
             return
+        if self.item.get("title"):
+            self.SetTitle(_("{0} — {1}").format(self.item.get("title", ""), self.item.get("artist", "")))
         self.tracks = pistas
         self.lista.DeleteAllItems()
         for i, t in enumerate(pistas):
@@ -259,12 +274,21 @@ class CollectionTracksDialog(wx.Dialog):
         t = self._pista_activa()
         if not t:
             return
-        preview_player.cargar_preview_url(
-            t.get("preview", ""),
-            t.get("title", ""),
-            t.get("artist", ""),
-            track_id=t.get("id", ""),
-        )
+        if t.get("source") == "spotify":
+            preview_player.cargar_preview_url(
+                t.get("preview", ""),
+                t.get("title", ""),
+                t.get("artist", ""),
+                track_id=f"sp:{t.get('id', '')}",
+                resolver_url_cb=lambda item=t: spotify_service.obtener_url_preview(item),
+            )
+        else:
+            preview_player.cargar_preview_url(
+                t.get("preview", ""),
+                t.get("title", ""),
+                t.get("artist", ""),
+                track_id=t.get("id", ""),
+            )
 
     def _descargar_seleccion(self):
         idxs = self._indices_seleccionados()
@@ -288,7 +312,29 @@ class CollectionTracksDialog(wx.Dialog):
         t = self._pista_activa()
         if not t:
             return
+        if t.get("source") == "spotify":
+            speak(_("Buscando letra equivalente en Deezer..."), interrupt=True)
+
+            def _bg():
+                dz_t = deezer_service._buscar_pista_deezer_equivalente(t)
+                llamar_en_ui(self._abrir_letra_resuelta, t, dz_t)
+
+            threading.Thread(target=_bg, daemon=True).start()
+            return
         dlg = LyricsDialog(self, t)
+        dlg.ShowModal()
+        dlg.Destroy()
+
+    def _abrir_letra_resuelta(self, original: dict, dz_t):
+        if not dz_t or not dz_t.get("id"):
+            speak(_("No se encontró esta canción en Deezer para mostrar la letra."), interrupt=True)
+            return
+        mapped = {
+            "id": str(dz_t["id"]),
+            "title": original.get("title") or dz_t.get("title", ""),
+            "artist": original.get("artist") or (dz_t.get("artist") or {}).get("name", ""),
+        }
+        dlg = LyricsDialog(self, mapped)
         dlg.ShowModal()
         dlg.Destroy()
 
@@ -304,7 +350,8 @@ class CollectionTracksDialog(wx.Dialog):
         self.Bind(wx.EVT_MENU, lambda e: self._reproducir_seleccion(), m_prev)
         self.Bind(wx.EVT_MENU, lambda e: self._ver_letra(), m_lyr)
         agregar_opciones_contextuales_artista_album(menu, self, t)
-        m_web = menu.Append(wx.ID_ANY, _("Abrir en Deezer"))
+        lbl_web = _("Abrir en Spotify") if t.get("source") == "spotify" else _("Abrir en Deezer")
+        m_web = menu.Append(wx.ID_ANY, lbl_web)
         self.Bind(wx.EVT_MENU, lambda e: webbrowser.open(t.get("link", "")), m_web)
         self.PopupMenu(menu)
         menu.Destroy()

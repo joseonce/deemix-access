@@ -1,6 +1,6 @@
 # DeemixAccess — Manual de Usuario
 
-**Versión 1.0.2**
+**Versión 1.0.3**
 
 ## 1. Introducción
 DeemixAccess es un cliente accesible para descargar y explorar música desde Deezer usando el motor **deemix**, con controles nativos del sistema para lectores de pantalla (**NVDA**, **JAWS**, **Narrador** en Windows y **VoiceOver** en macOS).
@@ -11,7 +11,7 @@ DeemixAccess es un cliente accesible para descargar y explorar música desde Dee
 3. Pulsa **Comprobar ARL ahora** para confirmar tu usuario y calidad disponible, y luego **Guardar e iniciar sesión**.
 
 ## 3. Buscar y explorar contenido
-- Pulsa **Alt+1** para moverte por las secciones: *Buscador*, *Descargar por enlace*, *Mis Playlists*, *Mis Favoritos* y *Cola de descargas*.
+- Pulsa **Alt+1** para moverte por las secciones: *Buscador*, *Descargar por enlace*, *Mis Playlists*, *Mis Favoritos*, *Favoritos de Spotify*, *Playlists de Spotify* y *Cola de descargas*.
 - En el **Buscador** (**Alt+2**), escribe tu búsqueda, selecciona el tipo (*Canciones*, *Álbumes*, *Artistas*, *Playlists*) y pulsa **Intro**.
 - En las listas puedes:
   - Moverte arriba/abajo para cambiar de fila.
@@ -21,10 +21,13 @@ DeemixAccess es un cliente accesible para descargar y explorar música desde Dee
   - Pulsar **Aplicaciones** o **Mayús+F10** para abrir el menú contextual (descargar, vista previa, letra, copiar o abrir enlace).
 
 ## 4. Descargar por enlace directo y usar Spotify
-En la sección **Descargar por enlace**, pega una o varias URLs de **Deezer** o **Spotify** (canción, álbum, playlist o artista), elige opcionalmente una calidad puntual y pulsa **Añadir enlaces a la cola**.
+En la sección **Descargar por enlace**, pega una o varias URLs de **Deezer** o **Spotify** (canción, álbum, playlist o artista, incluidos enlaces cortos `spotify.link` / `spoti.fi`), elige opcionalmente una calidad puntual y pulsa **Añadir enlaces a la cola**.
 
-### Cómo obtener tus credenciales de Spotify for Developers (gratis)
-Para descargar listas o enlaces de Spotify y consultar tus **Favoritos de Spotify**, cada usuario debe crear su propia aplicación gratuita en Spotify:
+- **Playlists públicas de Spotify sin credenciales:** puedes descargar cualquier lista, álbum o canción pública de Spotify (hasta 100 pistas por lista) directamente desde **Descargar por enlace** o explorarla pista a pista desde **Playlists de Spotify → Abrir enlace de playlist...**, sin configurar claves ni tener cuenta Premium de Spotify.
+- **Playlists privadas, listas largas (+100 pistas) y Favoritos de Spotify:** para listar tus propias playlists y canciones guardadas de Spotify, configura tus credenciales gratuitas de Spotify for Developers en **Preferencias (`Ctrl+,`) → Spotify** y pulsa **Conectar Spotify...**.
+
+### Cómo obtener tus credenciales de Spotify for Developers (opcional, gratis)
+Si deseas acceder también a tus **Favoritos de Spotify**, a tus **Playlists privadas de Spotify** o a listas de más de 100 pistas, crea tu aplicación gratuita en Spotify:
 1. Entra en [Spotify for Developers](https://developer.spotify.com/dashboard) e inicia sesión con tu cuenta de Spotify (vale una cuenta gratuita).
 2. Pulsa **Create app**.
 3. Rellena el formulario:
@@ -40,11 +43,11 @@ Para descargar listas o enlaces de Spotify y consultar tus **Favoritos de Spotif
    - Comprueba que **Redirect URI** sea `http://127.0.0.1:8888/callback`.
    - Pulsa **Comprobar credenciales** para verificar la conexión y luego **Guardar**.
 
-### Ver y descargar tus Favoritos de Spotify
-1. Con las credenciales guardadas, ve a la sección **Favoritos de Spotify** (desde el árbol principal con `Alt+1`) o entra en **Preferencias → Spotify**.
-2. Pulsa **Conectar Spotify...** (o **Conectar cuenta de Spotify (favoritos)...**): se abrirá tu navegador para que aceptes el permiso de lectura de biblioteca (*Canciones que te gustan*).
-3. Al aceptar, la ventana del navegador te indicará que ya puedes cerrarla y DeemixAccess cargará automáticamente tus canciones favoritas de Spotify.
-4. En la lista **Favoritos de Spotify** puedes usar **Espacio** para seleccionar canciones, **Intro** o el menú **Aplicaciones** para descargarlas mediante Deezer, y **`Ctrl+R`** para escuchar la vista previa.
+### Ver y descargar tus Favoritos y Playlists de Spotify
+1. Con las credenciales guardadas, ve a la sección **Favoritos de Spotify** o **Playlists de Spotify** (desde el árbol principal con `Alt+1`) o entra en **Preferencias → Spotify**.
+2. Pulsa **Conectar Spotify...**: se abrirá tu navegador para que aceptes el permiso de lectura de biblioteca y playlists.
+3. Al aceptar, la ventana del navegador te indicará que ya puedes cerrarla y DeemixAccess cargará automáticamente tu biblioteca de Spotify.
+4. En **Playlists de Spotify** puedes pulsar **Intro** para ver las canciones de una lista (y preescucharlas o descargar pistas sueltas), marcar varias con **Espacio** para descargarlas completas, o usar **Abrir enlace de playlist...** para explorar cualquier lista pública sin iniciar sesión en Spotify.
 
 ## 5. Preferencias, calidades y plantillas (**Ctrl+,**)
 - **Descargas y Calidad:** carpeta de salida, calidad (`FLAC`, `MP3 320`, `MP3 128`), reducción automática y política ante archivos existentes.
